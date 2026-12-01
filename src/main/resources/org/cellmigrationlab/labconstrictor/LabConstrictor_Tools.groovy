@@ -319,8 +319,26 @@ class LCModule extends DefaultMutableModule {
     void edited5() { edited(5) }
     void edited6() { edited(6) }
     void edited7() { edited(7) }
-    /** The image a chooser names: a window title (dialog) or the image itself (macro replay). */
-    static ImagePlus imageOf(def value) { return value instanceof ImagePlus ? value : (value ? WindowManager.getImage(value as String) : null) }
+    /** The open images as the image choosers list them, in window order: label -> image. A label is the window title; a title that several windows share (CARE pairs:
+     *  01.tif from the low and from the high SNR folder) is listed once per window, the second and later as "01.tif (2)", "01.tif (3)"... A chooser cannot select the
+     *  second of two equal entries (Swing selects the first equal item), and a title alone cannot say which window was meant. */
+    static Map<String, ImagePlus> openImageChoices() {
+        def images = ((WindowManager.getIDList() ?: new int[0]) as List).collect { WindowManager.getImage(it as int) }.findAll { it != null }
+        def titles = images*.getTitle() as Set
+        def choices = new LinkedHashMap<String, ImagePlus>()
+        images.each { ImagePlus imp ->
+            String label = imp.getTitle()
+            for (int n = 2; choices.containsKey(label) || (label != imp.getTitle() && label in titles); n++) label = imp.getTitle() + " (" + n + ")"
+            choices[label] = imp
+        }
+        return choices
+    }
+    /** The image a chooser names: a label of `openImageChoices` or a window title (dialog, macro replay), or the image itself (macro replay). */
+    static ImagePlus imageOf(def value) {
+        if (value instanceof ImagePlus) return value
+        if (!value) return null
+        return openImageChoices()[value as String] ?: WindowManager.getImage(value as String)
+    }
     /** What image parameter `imageName` exports, the file before the open image (2.2): [kind: "file", file], [kind: "image", image] or null (an optional image that is not used, or no image). */
     static Map sourceOf(Map tool, def module, String imageName) {
         def file = module.getInput(imageName + "_file") as File
@@ -867,7 +885,7 @@ List presentationOrder(List inputs) {
 
 /** The "channel" field of an image parameter declared with PickChannel: a number from 1 (the channels of the chosen image or file are checked when the run starts). */
 void addChannelItem(MutableModuleInfo info, Map p, String defaultImageTitle, Map overrides) {
-    def imp = defaultImageTitle ? WindowManager.getImage(defaultImageTitle) : null
+    def imp = defaultImageTitle ? LCModule.imageOf(defaultImageTitle) : null
     def start = overrides.containsKey(p.name + "_channel") ? overrides[p.name + "_channel"] : (imp != null && imp.getNChannels() > 1 ? imp.getChannel() : 1)
     addItem(info, p.name + "_channel", Integer, [label: p.label + " channel", required: false, min: 1, max: MAX_CHANNELS, step: 1, default: start as Integer,
                                                 description: "Channel of the image to use (1 = first). The tool receives only this channel" + (imp != null && imp.getNChannels() > 1 ? "; the chosen image has " + imp.getNChannels() : "")])
@@ -1124,7 +1142,7 @@ Map initialSource(Map p, Map context) {
     def carried = context.carried ?: [:]                    // the form that comes back after a run: its "use" box starts as it was
     def used = carried.containsKey("use_" + imageName) ? carried["use_" + imageName] : hooks.overrides["use_" + imageName]
     if (parameter != null && !parameter.required && !used) return null
-    def image = context.openImages && context.defaultTitle[imageName] ? WindowManager.getImage(context.defaultTitle[imageName] as String) : null
+    def image = context.openImages && context.defaultTitle[imageName] ? LCModule.imageOf(context.defaultTitle[imageName] as String) : null
     return image == null ? null : [kind: "image", image: image]
 }
 
@@ -1389,7 +1407,7 @@ Map requestFromDialog(Map found, Map summary, Map from = [:]) {
 Map askTool(Map app, Map tool, Map summary, Map o = [:]) {
     boolean ran = o.ran || o.previous != null
     summary.unit_catalog = useUnitCatalog(app)
-    def openImages = WindowManager.getImageTitles() as List<String>
+    def openImages = LCModule.openImageChoices().keySet() as List<String>   // one entry per window, also when two share a title
     def dialogStarted = System.nanoTime()
     def (info, links, states) = buildToolDialog(tool, openImages, choiceListsFor(app, tool), (o.typed ?: o.previous) as Map)
     summary.timings.dialog_construction_s = (System.nanoTime() - dialogStarted) / NANOS_PER_SECOND
@@ -2556,7 +2574,7 @@ void takeMacroImage(MacroModule module, Map p, String text, String fileText) {
     if (fileText) { module.values[p.name + "_file"] = new File(fileText); module.values["use_" + p.name] = true; return }
     if (text == null && !p.required) return
     if (text == null) throw new IllegalArgumentException(coded("missing_parameter", "'" + p.label + "' is required: give " + p.name + "=<window title> or " + p.name + "_file=<path> (a macro never guesses the current image)"))
-    def imp = WindowManager.getImage(text)
+    def imp = LCModule.imageOf(text)                                         // a window title, or "01.tif (2)" for the second window of that title
     if (imp == null) throw new IllegalArgumentException("'" + p.label + "': no open image" + (text ? " called '" + text + "'" : "") + " (use " + p.name + "=<window title> or " + p.name + "_file=<path>)")
     module.values[p.name] = imp; module.values["use_" + p.name] = true
 }

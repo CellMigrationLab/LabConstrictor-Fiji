@@ -130,7 +130,9 @@ def answerDialog = { Window dialog, String title ->
     }
     if (title == cfg.tool) report.tool_forms << formFields(dialog)
     if (title == cfg.tool) {      // which open image each image chooser shows before anybody touches it (top to bottom)
-        def open = (WindowManager.getImageTitles() as List)
+        def titles = WindowManager.getImageTitles() as List<String>
+        def open = new LinkedHashSet<String>(titles)   // the plugin lists the second window of a shared title as "title (2)", and so on
+        titles.countBy { it }.each { String title, int count -> for (int n = 2; n <= count; n++) open << title + " (" + n + ")" }
         report.chooser_initial = components(dialog, JComboBox).sort { it.getLocationOnScreen().y }
             .findAll { box -> box.getItemCount() > 0 && (0..<box.getItemCount()).every { open.contains(box.getItemAt(it).toString()) } }
             .collect { it.getSelectedItem()?.toString() }

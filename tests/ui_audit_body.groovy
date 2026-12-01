@@ -114,7 +114,13 @@ def windowsNow = {
         }
     }
 }
-def openImages = { WindowManager.getImageTitles() as Set }
+// what the image choosers list: every window title, and "01.tif (2)", ... for the second and later window of a title several windows share (the plugin's openImageChoices)
+def openImages = {
+    def titles = WindowManager.getImageTitles() as List<String>
+    def labels = new LinkedHashSet<String>(titles)
+    titles.countBy { it }.each { String title, int count -> for (int n = 2; n <= count; n++) labels << title + " (" + n + ")" }
+    return labels
+}
 
 // A real mouse click; when it cannot be done (off screen) or does not close the dialog, that is reported (obs click_failed: ui_audit.py fails the check) and the dialog is closed
 // by the component's own click so that the audit can go on.

@@ -1,0 +1,34 @@
+{
+ "app": "twoimg",
+ "tool": "Two images",
+ "preload": [
+  {
+   "path": "${FIXTURES}/sample.tif",
+   "title": "01.tif"
+  },
+  {
+   "path": "${FIXTURES}/blobs.tif",
+   "title": "01.tif"
+  }
+ ],
+ "expect": {
+  "status": "COMPLETE",
+  "equals": {
+   "chooser_initial": [
+    "01.tif",
+    "01.tif (2)"
+   ]
+  }
+ },
+ "register": [
+  {
+   "name": "twoimg",
+   "prefix": "${PREFIX}",
+   "module": "tools",
+   "pythonpath": [
+    "${V3}/tests/two_images_app"
+   ]
+  }
+ ],
+ "script_mode_only": true
+}
