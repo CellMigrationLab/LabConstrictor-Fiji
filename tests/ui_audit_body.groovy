@@ -118,7 +118,7 @@ def windowsNow = {
 def openImages = {
     def titles = WindowManager.getImageTitles() as List<String>
     def labels = new LinkedHashSet<String>(titles)
-    titles.countBy { it }.each { String title, int count -> for (int n = 2; n <= count; n++) labels << title + " (" + n + ")" }
+    titles.countBy { it }.each { String shared, int count -> for (int n = 2; n <= count; n++) labels << shared + " (" + n + ")" }
     return labels
 }
 
