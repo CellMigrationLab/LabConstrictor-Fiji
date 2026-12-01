@@ -1,6 +1,14 @@
 {
  "app": "synthetic",
  "tool": "Kitchen sink",
+ "register": [
+  {
+   "name": "synthetic",
+   "prefix": "${PREFIX}",
+   "module": "labconstrictor_tools.examples.synthetic",
+   "pythonpath": []
+  }
+ ],
  "cancel_dialog": "Kitchen sink",
  "script_mode_only": true,
  "expect": {
