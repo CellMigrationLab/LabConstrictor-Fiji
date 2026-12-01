@@ -292,6 +292,8 @@ class LCModule extends DefaultMutableModule {
     @Override
     void cancel() { canceled = true }
     volatile boolean back = false              // Back was pressed (set on the event thread before the dialog closes as a Cancel): the caller goes one window back
+    volatile boolean closedByPerson = false    // the dialog was closed by Cancel, Esc or its close box (not by OK): read from the dialog itself, so it is a press even when
+                                               // SciJava would also have cancelled on its own (an empty required file when no image is open)
 
     static Closure logger = { String level, String message, Throwable problem -> }   // set below to lcLog (a class cannot call the script's methods)
     // SciJava resolves callbacks by method name, so each linked image parameter gets a fixed slot (max 8 per tool), and so does each pixel-size field (`edited`).
@@ -319,8 +321,26 @@ class LCModule extends DefaultMutableModule {
     void edited5() { edited(5) }
     void edited6() { edited(6) }
     void edited7() { edited(7) }
-    /** The image a chooser names: a window title (dialog) or the image itself (macro replay). */
-    static ImagePlus imageOf(def value) { return value instanceof ImagePlus ? value : (value ? WindowManager.getImage(value as String) : null) }
+    /** The open images as the image choosers list them, in window order: label -> image. A label is the window title; a title that several windows share (CARE pairs:
+     *  01.tif from the low and from the high SNR folder) is listed once per window, the second and later as "01.tif (2)", "01.tif (3)"... A chooser cannot select the
+     *  second of two equal entries (Swing selects the first equal item), and a title alone cannot say which window was meant. */
+    static Map<String, ImagePlus> openImageChoices() {
+        def images = ((WindowManager.getIDList() ?: new int[0]) as List).collect { WindowManager.getImage(it as int) }.findAll { it != null }
+        def titles = images*.getTitle() as Set
+        Map<String, ImagePlus> choices = [:]
+        images.each { ImagePlus imp ->
+            String label = imp.getTitle()
+            for (int n = 2; choices.containsKey(label) || (label != imp.getTitle() && label in titles); n++) label = imp.getTitle() + " (" + n + ")"
+            choices[label] = imp
+        }
+        return choices
+    }
+    /** The image a chooser names: a label of `openImageChoices` or a window title (dialog, macro replay), or the image itself (macro replay). */
+    static ImagePlus imageOf(def value) {
+        if (value instanceof ImagePlus) return value
+        if (!value) return null
+        return openImageChoices()[value as String] ?: WindowManager.getImage(value as String)
+    }
     /** What image parameter `imageName` exports, the file before the open image (2.2): [kind: "file", file], [kind: "image", image] or null (an optional image that is not used, or no image). */
     static Map sourceOf(Map tool, def module, String imageName) {
         def file = module.getInput(imageName + "_file") as File
@@ -764,19 +784,20 @@ def harvest(MutableModuleInfo info, String title, Map o = [:]) {
     module.tool = (o.tool ?: [:]) as Map
     module.states.putAll((o.states ?: [:]) as Map)     // what the fields start as: set by the dialog's own events from here on (2.2)
     def tool = module.tool
-    def watch = o.back ? watchForBack(title, module) : null
+    def watch = watchDialog(title, module, o.back as boolean)
     def harvested
     try {
         harvested = moduleService.run(module, true).get()
     } finally {
         if (watch) java.awt.Toolkit.getDefaultToolkit().removeAWTEventListener(watch.listener as java.awt.event.AWTEventListener)
     }
-    if (watch && !watch.seen[0] && !IJ.isMacro()) lcLog("INFO", "no dialog '" + title + "' was seen, so it got no Back button (SciJava may have asked another way)")
+    if (o.back && !watch.seen[0] && !IJ.isMacro()) lcLog("INFO", "no dialog '" + title + "' was seen, so it got no Back button (SciJava may have asked another way)")
     if (module.back) return module
     // Cancel: the module still comes back (ModuleRunner.call), so it is asked, not only null-checked. SciJava also cancels before any dialog when a required image has no open window
-    // to take: that is no press, the run goes on and the tool refuses with a named reason (missing_parameter), as it always did. Any other Cancel (an empty required file included) is a press.
+    // to take: that is no press, the run goes on and the tool refuses with a named reason (missing_parameter), as it always did. Any other Cancel (an empty required file included) is a press,
+    // and so is a Cancel the person pressed on the dialog (`closedByPerson`), whatever SciJava would have done after OK.
     boolean noImageToTake = (tool.inputs ?: []).any { it.required != false && it.type in ["image", "labels"] } && !WindowManager.getImageTitles()
-    boolean pressed = harvested.canceled && !noImageToTake
+    boolean pressed = harvested.canceled && (module.closedByPerson || !noImageToTake)
     return pressed ? null : harvested
 }
 
@@ -807,15 +828,21 @@ boolean addBackButton(javax.swing.JOptionPane pane, Closure onBack) {
     return true
 }
 
-/** While the dialog `title` opens: give it a Back button that sets `module.back`. Returns [listener, seen] for harvest to remove the listener and to know the dialog was there.
- *  The button is added on the event thread as the dialog opens, before anything can be pressed; the dialog widens if the row needs more room. */
-Map watchForBack(String title, LCModule module) {
+/** While the dialog `title` opens: note how the person closes it (`module.closedByPerson`: Cancel, Esc or the close box, not OK) and, with `offerBack`, give it a Back button
+ *  that sets `module.back`. Returns [listener, seen] for harvest to remove the listener and to know the dialog was there. Both are attached on the event thread as the dialog
+ *  opens, before anything can be pressed; the dialog widens if the row needs more room. */
+Map watchDialog(String title, LCModule module, boolean offerBack) {
     boolean[] seen = [false]
     def listener = { java.awt.AWTEvent event ->
         def window = event.getSource()
         if (event.getID() != java.awt.event.WindowEvent.WINDOW_OPENED || !(window instanceof javax.swing.JDialog) || window.getTitle() != title || seen[0]) return
         seen[0] = true
         def pane = findOptionPane(window)
+        pane?.addPropertyChangeListener(javax.swing.JOptionPane.VALUE_PROPERTY, { java.beans.PropertyChangeEvent change ->
+            def value = change.getNewValue()
+            if (value != javax.swing.JOptionPane.UNINITIALIZED_VALUE && value != javax.swing.JOptionPane.OK_OPTION) module.closedByPerson = true
+        } as java.beans.PropertyChangeListener)
+        if (!offerBack) return
         if (pane && addBackButton(pane, { module.back = true })) {
             window.validate()
             def row = namedIn(pane, BUTTON_ROW)
@@ -867,7 +894,7 @@ List presentationOrder(List inputs) {
 
 /** The "channel" field of an image parameter declared with PickChannel: a number from 1 (the channels of the chosen image or file are checked when the run starts). */
 void addChannelItem(MutableModuleInfo info, Map p, String defaultImageTitle, Map overrides) {
-    def imp = defaultImageTitle ? WindowManager.getImage(defaultImageTitle) : null
+    def imp = defaultImageTitle ? LCModule.imageOf(defaultImageTitle) : null
     def start = overrides.containsKey(p.name + "_channel") ? overrides[p.name + "_channel"] : (imp != null && imp.getNChannels() > 1 ? imp.getChannel() : 1)
     addItem(info, p.name + "_channel", Integer, [label: p.label + " channel", required: false, min: 1, max: MAX_CHANNELS, step: 1, default: start as Integer,
                                                 description: "Channel of the image to use (1 = first). The tool receives only this channel" + (imp != null && imp.getNChannels() > 1 ? "; the chosen image has " + imp.getNChannels() : "")])
@@ -1124,7 +1151,7 @@ Map initialSource(Map p, Map context) {
     def carried = context.carried ?: [:]                    // the form that comes back after a run: its "use" box starts as it was
     def used = carried.containsKey("use_" + imageName) ? carried["use_" + imageName] : hooks.overrides["use_" + imageName]
     if (parameter != null && !parameter.required && !used) return null
-    def image = context.openImages && context.defaultTitle[imageName] ? WindowManager.getImage(context.defaultTitle[imageName] as String) : null
+    def image = context.openImages && context.defaultTitle[imageName] ? LCModule.imageOf(context.defaultTitle[imageName] as String) : null
     return image == null ? null : [kind: "image", image: image]
 }
 
@@ -1389,7 +1416,7 @@ Map requestFromDialog(Map found, Map summary, Map from = [:]) {
 Map askTool(Map app, Map tool, Map summary, Map o = [:]) {
     boolean ran = o.ran || o.previous != null
     summary.unit_catalog = useUnitCatalog(app)
-    def openImages = WindowManager.getImageTitles() as List<String>
+    def openImages = LCModule.openImageChoices().keySet() as List<String>   // one entry per window, also when two share a title
     def dialogStarted = System.nanoTime()
     def (info, links, states) = buildToolDialog(tool, openImages, choiceListsFor(app, tool), (o.typed ?: o.previous) as Map)
     summary.timings.dialog_construction_s = (System.nanoTime() - dialogStarted) / NANOS_PER_SECOND
@@ -2556,7 +2583,7 @@ void takeMacroImage(MacroModule module, Map p, String text, String fileText) {
     if (fileText) { module.values[p.name + "_file"] = new File(fileText); module.values["use_" + p.name] = true; return }
     if (text == null && !p.required) return
     if (text == null) throw new IllegalArgumentException(coded("missing_parameter", "'" + p.label + "' is required: give " + p.name + "=<window title> or " + p.name + "_file=<path> (a macro never guesses the current image)"))
-    def imp = WindowManager.getImage(text)
+    def imp = LCModule.imageOf(text)                                         // a window title, or "01.tif (2)" for the second window of that title
     if (imp == null) throw new IllegalArgumentException("'" + p.label + "': no open image" + (text ? " called '" + text + "'" : "") + " (use " + p.name + "=<window title> or " + p.name + "_file=<path>)")
     module.values[p.name] = imp; module.values["use_" + p.name] = true
 }
