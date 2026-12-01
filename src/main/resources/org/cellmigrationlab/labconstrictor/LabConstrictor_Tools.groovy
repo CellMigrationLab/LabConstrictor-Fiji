@@ -327,7 +327,7 @@ class LCModule extends DefaultMutableModule {
     static Map<String, ImagePlus> openImageChoices() {
         def images = ((WindowManager.getIDList() ?: new int[0]) as List).collect { WindowManager.getImage(it as int) }.findAll { it != null }
         def titles = images*.getTitle() as Set
-        def choices = new LinkedHashMap<String, ImagePlus>()
+        Map<String, ImagePlus> choices = [:]
         images.each { ImagePlus imp ->
             String label = imp.getTitle()
             for (int n = 2; choices.containsKey(label) || (label != imp.getTitle() && label in titles); n++) label = imp.getTitle() + " (" + n + ")"
