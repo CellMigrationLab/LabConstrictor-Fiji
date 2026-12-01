@@ -292,6 +292,8 @@ class LCModule extends DefaultMutableModule {
     @Override
     void cancel() { canceled = true }
     volatile boolean back = false              // Back was pressed (set on the event thread before the dialog closes as a Cancel): the caller goes one window back
+    volatile boolean closedByPerson = false    // the dialog was closed by Cancel, Esc or its close box (not by OK): read from the dialog itself, so it is a press even when
+                                               // SciJava would also have cancelled on its own (an empty required file when no image is open)
 
     static Closure logger = { String level, String message, Throwable problem -> }   // set below to lcLog (a class cannot call the script's methods)
     // SciJava resolves callbacks by method name, so each linked image parameter gets a fixed slot (max 8 per tool), and so does each pixel-size field (`edited`).
@@ -782,19 +784,20 @@ def harvest(MutableModuleInfo info, String title, Map o = [:]) {
     module.tool = (o.tool ?: [:]) as Map
     module.states.putAll((o.states ?: [:]) as Map)     // what the fields start as: set by the dialog's own events from here on (2.2)
     def tool = module.tool
-    def watch = o.back ? watchForBack(title, module) : null
+    def watch = watchDialog(title, module, o.back as boolean)
     def harvested
     try {
         harvested = moduleService.run(module, true).get()
     } finally {
         if (watch) java.awt.Toolkit.getDefaultToolkit().removeAWTEventListener(watch.listener as java.awt.event.AWTEventListener)
     }
-    if (watch && !watch.seen[0] && !IJ.isMacro()) lcLog("INFO", "no dialog '" + title + "' was seen, so it got no Back button (SciJava may have asked another way)")
+    if (o.back && !watch.seen[0] && !IJ.isMacro()) lcLog("INFO", "no dialog '" + title + "' was seen, so it got no Back button (SciJava may have asked another way)")
     if (module.back) return module
     // Cancel: the module still comes back (ModuleRunner.call), so it is asked, not only null-checked. SciJava also cancels before any dialog when a required image has no open window
-    // to take: that is no press, the run goes on and the tool refuses with a named reason (missing_parameter), as it always did. Any other Cancel (an empty required file included) is a press.
+    // to take: that is no press, the run goes on and the tool refuses with a named reason (missing_parameter), as it always did. Any other Cancel (an empty required file included) is a press,
+    // and so is a Cancel the person pressed on the dialog (`closedByPerson`), whatever SciJava would have done after OK.
     boolean noImageToTake = (tool.inputs ?: []).any { it.required != false && it.type in ["image", "labels"] } && !WindowManager.getImageTitles()
-    boolean pressed = harvested.canceled && !noImageToTake
+    boolean pressed = harvested.canceled && (module.closedByPerson || !noImageToTake)
     return pressed ? null : harvested
 }
 
@@ -825,15 +828,21 @@ boolean addBackButton(javax.swing.JOptionPane pane, Closure onBack) {
     return true
 }
 
-/** While the dialog `title` opens: give it a Back button that sets `module.back`. Returns [listener, seen] for harvest to remove the listener and to know the dialog was there.
- *  The button is added on the event thread as the dialog opens, before anything can be pressed; the dialog widens if the row needs more room. */
-Map watchForBack(String title, LCModule module) {
+/** While the dialog `title` opens: note how the person closes it (`module.closedByPerson`: Cancel, Esc or the close box, not OK) and, with `offerBack`, give it a Back button
+ *  that sets `module.back`. Returns [listener, seen] for harvest to remove the listener and to know the dialog was there. Both are attached on the event thread as the dialog
+ *  opens, before anything can be pressed; the dialog widens if the row needs more room. */
+Map watchDialog(String title, LCModule module, boolean offerBack) {
     boolean[] seen = [false]
     def listener = { java.awt.AWTEvent event ->
         def window = event.getSource()
         if (event.getID() != java.awt.event.WindowEvent.WINDOW_OPENED || !(window instanceof javax.swing.JDialog) || window.getTitle() != title || seen[0]) return
         seen[0] = true
         def pane = findOptionPane(window)
+        pane?.addPropertyChangeListener(javax.swing.JOptionPane.VALUE_PROPERTY, { java.beans.PropertyChangeEvent change ->
+            def value = change.getNewValue()
+            if (value != javax.swing.JOptionPane.UNINITIALIZED_VALUE && value != javax.swing.JOptionPane.OK_OPTION) module.closedByPerson = true
+        } as java.beans.PropertyChangeListener)
+        if (!offerBack) return
         if (pane && addBackButton(pane, { module.back = true })) {
             window.validate()
             def row = namedIn(pane, BUTTON_ROW)

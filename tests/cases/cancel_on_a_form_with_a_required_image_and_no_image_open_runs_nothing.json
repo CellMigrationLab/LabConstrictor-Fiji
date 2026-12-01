@@ -1,0 +1,14 @@
+{
+ "app": "synthetic",
+ "tool": "Kitchen sink",
+ "cancel_dialog": "Kitchen sink",
+ "script_mode_only": true,
+ "expect": {
+  "at": {
+   "cancelled": true,
+   "status": "$absent",
+   "status_line": "LabConstrictor: cancelled",
+   "retention.runs.count": 0
+  }
+ }
+}
