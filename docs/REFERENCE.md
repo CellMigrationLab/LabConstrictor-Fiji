@@ -43,6 +43,7 @@ The install steps for users, the current version and the troubleshooting list ar
 ### Images
 
 - Each image input has a chooser of open images and an "(or file)" field. If both are given, the file wins. With no image open, the file field is the only input. A file is read by the worker: TIFF always, other formats if the app has `imageio`.
+- The chooser lists every open window by its title. When several windows share a title (a pair of `01.tif` from two folders), the second is listed as `01.tif (2)`, the third as `01.tif (3)`, and each entry is its own window. A macro can name them the same way (`target=[01.tif (2)]`).
 - An image file given as input is also opened in its own window (titled with the file name), and its results are drawn there.
 - **Channel** (`PickChannel()`): a "channel" number next to the image (1 = first). The tool receives only that channel, at the current Z and T, from an open image or a file. A channel the image does not have is refused.
 - **Selection** (`RegionOf`): a "Use the selection as ..." box next to the region input. It sends the ROIs selected in the ROI Manager (else the image's own ROI) as a label image the size of the image; several ROIs become labels 1, 2, 3... Nothing selected, a selection outside the image, a file chosen for the image, or ROIs on different planes of a stack (`selection_mixed_planes`) are refused.
