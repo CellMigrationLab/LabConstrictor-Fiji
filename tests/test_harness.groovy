@@ -205,8 +205,7 @@ def watchCancelWindow = {
         def lines = new LinkedHashSet<String>()
         while (true) {
             if (seen == null) {
-                seen = Window.getWindows().find { it instanceof javax.swing.JDialog && it.isShowing() && (it as Dialog).title?.startsWith("LabConstrictor: ") &&
-                                                  components(it, JButton).any { b -> b.text == "Cancel" } } as javax.swing.JDialog
+                seen = Window.getWindows().find { it instanceof javax.swing.JDialog && it.isShowing() && it.name == "lc-cancel-window" } as javax.swing.JDialog
                 if (seen != null) { opened = System.currentTimeMillis(); report.cancel_window = [title: seen.title, lines: []] }
             }
             if (seen != null) {
@@ -319,8 +318,7 @@ writeReport = { Map summary ->
     summary.message_dialogs = report.message_dialogs
     Thread.sleep(cfg.cancel_window ? 500 : 0)                            // the window is disposed on the event thread: give it a moment
     summary.cancel_window_seen = report.cancel_window
-    summary.cancel_window_open_after = Window.getWindows().any { it instanceof javax.swing.JDialog && it.isShowing() && (it as Dialog).title?.startsWith("LabConstrictor: ") &&
-                                                                 components(it, JButton).any { b -> b.text == "Cancel" || b.text == "Cancelling..." } }
+    summary.cancel_window_open_after = Window.getWindows().any { it instanceof javax.swing.JDialog && it.isShowing() && it.name == "lc-cancel-window" }
     summary.combo_items = report.combo_items
     summary.spinner_values_after_selection = report.spinner_values_after_selection
     summary.steps = report.steps

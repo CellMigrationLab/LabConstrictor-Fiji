@@ -1858,6 +1858,7 @@ double closeLiveWorker(Service service) {
 }
 
 // ---- the small Cancel window of a running tool (from the menu only): Esc stops a tool only while an ImageJ window has the focus, this button always does
+@Field final String CANCEL_WINDOW_NAME = "lc-cancel-window"
 @Field Map activeCancelWindow = null               // the window of the tool running now, for the progress listener (one tool runs at a time per plugin run)
 
 /** Open a small window that is not modal with the tool's name, its latest progress line and a Cancel button. Pressing Cancel or closing the window asks the tool to stop
@@ -1868,6 +1869,7 @@ Map openCancelWindow(String toolName) {
     Map window = [pressed: pressed]
     javax.swing.SwingUtilities.invokeAndWait {
         def dialog = new javax.swing.JDialog((java.awt.Frame) IJ.getInstance(), "LabConstrictor: " + toolName, false)
+        dialog.setName(CANCEL_WINDOW_NAME)                  // how a test (or a person's script) tells it from a form, which also has a Cancel button
         def line = new javax.swing.JLabel("Running " + toolName + "...")
         def button = new javax.swing.JButton("Cancel")
         Closure press = {
