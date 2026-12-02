@@ -1,0 +1,4 @@
+{"app": "synthetic", "tool": "Slow with progress", "overrides": {"seconds": 3.0, "steps": 6}, "cancel_window": true,
+ "expect": {"status": "COMPLETE",
+            "equals": {"cancel_window.shown": true, "cancel_window.pressed": false, "cancel_window_open_after": false}},
+ "script_mode_only": true}

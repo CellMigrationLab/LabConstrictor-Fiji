@@ -195,8 +195,42 @@ def watchMessageDialogs = {
     watcher.start()
 }
 
+// "cancel_window": true lets the script open its small Cancel window while a tool runs (hooks.cancelWindow). It is noted in report.cancel_window (title, the lines it
+// showed) and, with "cancel_window_press_after_s", its Cancel button is clicked for real that long after it opened; report.cancel_window_open_after says whether it
+// was still on screen when the run ended.
+def watchCancelWindow = {
+    Thread watcher = new Thread({
+        javax.swing.JDialog seen = null
+        long opened = 0L
+        def lines = new LinkedHashSet<String>()
+        while (true) {
+            if (seen == null) {
+                seen = Window.getWindows().find { it instanceof javax.swing.JDialog && it.isShowing() && (it as Dialog).title?.startsWith("LabConstrictor: ") &&
+                                                  components(it, JButton).any { b -> b.text == "Cancel" } } as javax.swing.JDialog
+                if (seen != null) { opened = System.currentTimeMillis(); report.cancel_window = [title: seen.title, lines: []] }
+            }
+            if (seen != null) {
+                components(seen, javax.swing.JLabel).each { lines << (it as javax.swing.JLabel).text }
+                report.cancel_window.lines = lines as List
+                def press = cfg.cancel_window_press_after_s
+                if (press && !report.cancel_window.pressed && System.currentTimeMillis() - opened > (long) (press * 1000)) {
+                    def button = components(seen, JButton).find { it.text == "Cancel" }
+                    screenshot(seen, "cancel_window")
+                    SwingUtilities.invokeAndWait { button.doClick() }
+                    report.cancel_window.pressed = true
+                }
+                report.cancel_window.showing = seen.isShowing()
+            }
+            Thread.sleep(100)
+        }
+    } as Runnable)
+    watcher.setDaemon(true)
+    watcher.start()
+}
+
 def preload = {
     if (cfg.message_dialogs) watchMessageDialogs()
+    if (cfg.cancel_window) watchCancelWindow()
     cfg.system_properties?.each { k, v -> System.setProperty(k as String, v as String) }   // e.g. shorter progress-log intervals for a quick test
     if (cfg.script_macro) System.setProperty("lc.macro.options", cfg.script_macro as String)   // a macro call without the menu command (the script reads this property first)
     if (cfg.record) ij.plugin.frame.Recorder.record = true          // as if the Macro Recorder window were open
@@ -283,6 +317,10 @@ writeReport = { Map summary ->
     summary.last_tool = lastTool.isFile() ? new JsonSlurper().parseText(lastTool.getText("UTF-8")) : null   // the app and tool the choosers start on next time
     summary.dialogs = report.dialogs
     summary.message_dialogs = report.message_dialogs
+    Thread.sleep(cfg.cancel_window ? 500 : 0)                            // the window is disposed on the event thread: give it a moment
+    summary.cancel_window_seen = report.cancel_window
+    summary.cancel_window_open_after = Window.getWindows().any { it instanceof javax.swing.JDialog && it.isShowing() && (it as Dialog).title?.startsWith("LabConstrictor: ") &&
+                                                                 components(it, JButton).any { b -> b.text == "Cancel" || b.text == "Cancelling..." } }
     summary.combo_items = report.combo_items
     summary.spinner_values_after_selection = report.spinner_values_after_selection
     summary.steps = report.steps
@@ -319,6 +357,7 @@ return [
         summary.record_when_told = [run_json: record != null && new File(record, "run.json").isFile(), done: record != null && new File(record, ".lc-done.json").isFile()]
     },
     cancelAfterMs: { cfg.cancel_after_s ? (long) (cfg.cancel_after_s * 1000) : null },
+    cancelWindow : { cfg.cancel_window ? true : false },       // "cancel_window": the small Cancel window opens while the tool runs (watchCancelWindow notes and can press it)
     maxShapes     : { cfg.max_shapes ? (int) cfg.max_shapes : null },
     maxExportBytes: { cfg.max_export_bytes ? (long) cfg.max_export_bytes : null },       // a small limit instead of a 4 GB image
     // the prune the host starts after a run: the real one (cfg.prune absent), a recorder ("recorder") or a command that fails ("failing"); tests/prune_recorder.py

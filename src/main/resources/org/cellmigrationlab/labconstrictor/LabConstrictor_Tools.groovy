@@ -285,6 +285,7 @@ class LCModule extends DefaultMutableModule {
     Map<String, List<String>> links = [:]     // image parameter -> [pixel-size parameters]
     Map<String, Map> states = [:]             // pixel-size parameter -> [state: unset|auto|user, value, source]
     Map tool = [:]                            // the tool this dialog is for (which image parameters are optional)
+    Map<String, Integer> imageIds = [:]       // chooser label -> ImageJ window ID, taken when the form was built: a label names that window, not "the second window of that title now"
     LCModule(MutableModuleInfo info) { super(info) }
     @Override
     void run() {}                              // all work happens after harvesting
@@ -341,13 +342,18 @@ class LCModule extends DefaultMutableModule {
         if (!value) return null
         return openImageChoices()[value as String] ?: WindowManager.getImage(value as String)
     }
+    /** The image a chooser of this form names: the window the label meant when the form was built (null when that window was closed since), else as `imageOf`. */
+    ImagePlus chosenImage(def value) {
+        if (value instanceof String && imageIds.containsKey(value)) return WindowManager.getImage(imageIds[value] as int)
+        return imageOf(value)
+    }
     /** What image parameter `imageName` exports, the file before the open image (2.2): [kind: "file", file], [kind: "image", image] or null (an optional image that is not used, or no image). */
     static Map sourceOf(Map tool, def module, String imageName) {
         def file = module.getInput(imageName + "_file") as File
         if (file) return [kind: "file", file: file]
         def parameter = (tool.inputs ?: []).find { it.name == imageName }
         if (parameter != null && !parameter.required && !module.getInput("use_" + imageName)) return null
-        def image = imageOf(module.getInput(imageName))
+        def image = module instanceof LCModule ? (module as LCModule).chosenImage(module.getInput(imageName)) : imageOf(module.getInput(imageName))
         return image == null ? null : [kind: "image", image: image]
     }
     /** The calibration of what `source` names (unknown when there is none). */
@@ -403,6 +409,7 @@ hooks = [
     beforeDialog : { String title -> },       // called just before each dialog is shown
     beforeMessage: { Map summary -> },        // called just before the message that ends a run (a message result, an error, "nothing found"), after its run record is complete
     cancelAfterMs: { null },                  // ms after the start at which Cancel is sent on its own (null: never)
+    cancelWindow : { true },                  // false: no small Cancel window while a tool runs (a test harness that does not look for it)
     maxShapes     : { null },                 // a smaller outline cap (null: MAX_SHAPES), so that a test needs no 50 000 outlines
     maxExportBytes: { null },                 // a smaller export limit (null: MAX_EXPORT_BYTES), so that a test needs no huge image
     pruneCommand : { List<String> command -> command },   // the command started after a run to prune (a test puts a recorder, or a failing command, in its place)
@@ -803,6 +810,7 @@ def harvest(MutableModuleInfo info, String title, Map o = [:]) {
     module.links = (o.links ?: [:]) as Map
     module.tool = (o.tool ?: [:]) as Map
     module.states.putAll((o.states ?: [:]) as Map)     // what the fields start as: set by the dialog's own events from here on (2.2)
+    module.imageIds.putAll((o.imageIds ?: [:]) as Map)
     def tool = module.tool
     def watch = watchDialog(title, module, o.back as boolean)
     def harvested
@@ -1438,13 +1446,15 @@ Map requestFromDialog(Map found, Map summary, Map from = [:]) {
 Map askTool(Map app, Map tool, Map summary, Map o = [:]) {
     boolean ran = o.ran || o.previous != null
     summary.unit_catalog = useUnitCatalog(app)
-    def openImages = LCModule.openImageChoices().keySet() as List<String>   // one entry per window, also when two share a title
+    def openChoices = LCModule.openImageChoices()                      // one entry per window, also when two share a title
+    def openImages = openChoices.keySet() as List<String>
+    Map<String, Integer> imageIds = openChoices.collectEntries { String label, ImagePlus imp -> [(label): imp.getID()] } as Map<String, Integer>
     def dialogStarted = System.nanoTime()
     def (info, links, states) = buildToolDialog(tool, openImages, choiceListsFor(app, tool), (o.typed ?: o.previous) as Map)
     summary.timings.dialog_construction_s = (System.nanoTime() - dialogStarted) / NANOS_PER_SECOND
     describeDialog(summary, info)
     summary.calibration_states_initial = states
-    def module = harvest(info, tool.label, [links: links, tool: tool, states: states, back: o.back])
+    def module = harvest(info, tool.label, [links: links, tool: tool, states: states, back: o.back, imageIds: imageIds])
     if (module?.back) return [back: true, typed: [values: new LinkedHashMap(module.getInputs()), states: module.states ?: [:], status: null]]
     if (ran && (module == null || module.canceled)) return closed(summary, "the form of '" + tool.id + "'")   // also a form SciJava closed by itself: never a loop of runs nobody asked for
     if (module == null) return cancelled(summary)
@@ -1531,7 +1541,7 @@ File selectionMask(Map p, Map tool, def module, File jobDir) {
     def label = p.label as String, owner = tool.inputs.find { it.name == p.region_of }
     if (module.getInput(p.region_of + "_file"))
         throw new IllegalArgumentException("'" + label + "': the selection belongs to an open image, but a file was chosen for '" + owner.label + "': open the image, or untick the selection")
-    def imp = LCModule.imageOf(module.getInput(p.region_of))
+    def imp = module instanceof LCModule ? (module as LCModule).chosenImage(module.getInput(p.region_of)) : LCModule.imageOf(module.getInput(p.region_of))
     if (imp == null) throw new IllegalArgumentException("'" + label + "': choose the open image it belongs to ('" + owner.label + "')")
     def manager = ij.plugin.frame.RoiManager.getInstance2()
     def rois = (manager?.getSelectedIndexes() ?: [] as int[]).collect { manager.getRoi(it) }.findAll { it != null }
@@ -1634,7 +1644,7 @@ void checkExportSize(ImagePlus imp) {
 
 /** An image chosen from the open windows, saved into the job folder as TIFF (one channel for PickChannel; a tool with Axes gets exactly that many dimensions or a refusal). */
 List exportOpenImage(Map p, def module, File jobDir) {
-    def chosenImage = LCModule.imageOf(module.getInput(p.name))
+    def chosenImage = module instanceof LCModule ? (module as LCModule).chosenImage(module.getInput(p.name)) : LCModule.imageOf(module.getInput(p.name))
     if (chosenImage == null) throw new IllegalArgumentException(coded("missing_parameter", "'" + p.label + "' is required: open an image or choose a file"))
     def file = new File(jobDir, p.name + ".tif")
     if (file.canonicalFile.parentFile != jobDir.canonicalFile) throw new IllegalArgumentException("'" + p.label + "': refusing to write outside " + jobDir)
@@ -1735,6 +1745,7 @@ void listenForProgress(def task, List progress) {
         if (event.responseType == Service.ResponseType.UPDATE) {
             synchronized (progress) { progress << [event.message, event.current, event.maximum]; if (progress.size() > MAX_KEPT_LINES) progress.remove(0) }
             IJ.showStatus("LabConstrictor: " + (event.message ?: "") + ESC_HINT)
+            sayInCancelWindow(event.message as String)
             if (event.maximum > 0) IJ.showProgress(event.current / (double) event.maximum)
             logProgress(event.message as String)
         }
@@ -1781,7 +1792,7 @@ CountDownLatch watchTaskEnd(def task) {
 /** Wait for a started task whose end is signalled by `ended` (see `watchTaskEnd`). Esc (or the harness) sends Cancel; a tool that ignores it for CANCEL_GRACE_MS is killed
  *  (with every process it started). Returns when Cancel was sent (epoch ms), or null if it never was. When the status reads finished but the outputs are not published within
  *  OUTPUTS_WAIT_MS the wait ends and says so in the log; the caller sees `ended.count > 0`. */
-Long waitForTask(Service service, def task, long started, CountDownLatch ended) {
+Long waitForTask(Service service, def task, long started, CountDownLatch ended, java.util.concurrent.atomic.AtomicBoolean windowCancel = null) {
     Long cancelSent = null
     Long finishedSeen = null
     IJ.resetEscape()
@@ -1797,7 +1808,8 @@ Long waitForTask(Service service, def task, long started, CountDownLatch ended) 
             }
             continue
         }
-        if (cancelSent == null && (IJ.escapePressed() || hooks.cancelWhen(System.currentTimeMillis() - started) || (cancelAfter != null && System.currentTimeMillis() - started > cancelAfter))) {
+        boolean windowPressed = windowCancel != null && windowCancel.get()     // the Cancel button of the running tool's window: works whatever window has the focus (Esc only with an ImageJ window)
+        if (cancelSent == null && (windowPressed || IJ.escapePressed() || hooks.cancelWhen(System.currentTimeMillis() - started) || (cancelAfter != null && System.currentTimeMillis() - started > cancelAfter))) {
             task.cancel()
             cancelSent = System.currentTimeMillis()
             IJ.showStatus("LabConstrictor: cancelling...")
@@ -1820,23 +1832,82 @@ void settleAfterKill(def task, CountDownLatch ended) {
 
 /** Close the worker and make sure it is gone: no worker is ever left behind. The worker is claimed from the registry first, so that exactly one caller closes it (the run, a
  *  lookup, the shutdown hook); a worker somebody else already closed is left to them. */
-void closeWorker(Service service) {
+/** Close `service` unless another caller already did. Returns how long the worker took to go (seconds), or null when it was closed elsewhere. */
+Double closeWorker(Service service) {
     IJ.showProgress(1.0)
-    if (!lib("LCWorkers").release(service, { Service closing -> closeLiveWorker(closing) })) lcLog("INFO", "worker already closed by another caller")
+    Double seconds = null
+    if (!lib("LCWorkers").release(service, { Service closing -> seconds = closeLiveWorker(closing) })) lcLog("INFO", "worker already closed by another caller")
+    return seconds
 }
 
-/** Close a worker this caller owns: ask it to exit, wait EXIT_WAIT_MS, kill it when it stays. */
-void closeLiveWorker(Service service) {
+/** Close a worker this caller owns: ask it to exit, wait EXIT_WAIT_MS, kill it when it stays. Returns how long it took (seconds). A kill is a WARNING: every run then
+ *  waits EXIT_WAIT_MS longer than it needs to (a thread the tool's library left running kept older workers alive; labconstrictor-tools leaves within 3 s since 0.3.0a5). */
+double closeLiveWorker(Service service) {
+    long closing = System.currentTimeMillis()
     def started = lib("LCWorkers").descendantsOf(service)       // seen now: once the worker has exited, what it started is no longer findable
-    try { service.close(); waitForExit(service, EXIT_WAIT_MS) }
+    boolean killed
+    try { service.close(); killed = waitForExit(service, EXIT_WAIT_MS) }
     // groovylint-disable-next-line CatchThrowable
     catch (Throwable problem) {                          // cleanup: broad on purpose, whatever close() throws the worker must still be killed
-        lcLog("ERROR", "could not close the worker cleanly: " + problem, problem); lib("LCWorkers").killTree(service)
+        lcLog("ERROR", "could not close the worker cleanly: " + problem, problem); lib("LCWorkers").killTree(service); killed = true
     }
     lib("LCWorkers").reap(started)                       // a process the tool started and left running outlives the worker otherwise
+    double seconds = (System.currentTimeMillis() - closing) / MS_PER_SECOND
+    if (killed) lcLog("WARNING", "the worker did not exit within " + (EXIT_WAIT_MS / MS_PER_SECOND) + " s of being closed and was killed (each run waits that long: a newer labconstrictor-tools in the app leaves within 3 s)")
+    return seconds
 }
 
-/** Run one task through Appose; Esc (or the harness) requests cancel, a tool that ignores it is killed. */
+// ---- the small Cancel window of a running tool (from the menu only): Esc stops a tool only while an ImageJ window has the focus, this button always does
+@Field Map activeCancelWindow = null               // the window of the tool running now, for the progress listener (one tool runs at a time per plugin run)
+
+/** Open a small window that is not modal with the tool's name, its latest progress line and a Cancel button. Pressing Cancel or closing the window asks the tool to stop
+ *  (as Esc does). Returns [dialog, pressed (AtomicBoolean), line (JLabel)], or null when no window may open (a macro, no screen, a test harness without it). */
+Map openCancelWindow(String toolName) {
+    if (!hooks.cancelWindow() || quietRun || java.awt.GraphicsEnvironment.isHeadless()) return null
+    def pressed = new java.util.concurrent.atomic.AtomicBoolean(false)
+    Map window = [pressed: pressed]
+    javax.swing.SwingUtilities.invokeAndWait {
+        def dialog = new javax.swing.JDialog((java.awt.Frame) IJ.getInstance(), "LabConstrictor: " + toolName, false)
+        def line = new javax.swing.JLabel("Running " + toolName + "...")
+        def button = new javax.swing.JButton("Cancel")
+        Closure press = {
+            if (pressed.getAndSet(true)) return
+            button.setEnabled(false); button.setText("Cancelling...")
+            line.setText("Cancelling " + toolName + "...")
+        }
+        button.addActionListener { press() }
+        dialog.setDefaultCloseOperation(javax.swing.WindowConstants.DO_NOTHING_ON_CLOSE)
+        dialog.addWindowListener(new java.awt.event.WindowAdapter() { void windowClosing(java.awt.event.WindowEvent e) { press() } })
+        def panel = new javax.swing.JPanel(new java.awt.BorderLayout(12, 8))
+        panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(10, 12, 10, 12))
+        panel.add(line, java.awt.BorderLayout.CENTER)
+        panel.add(button, java.awt.BorderLayout.EAST)
+        dialog.setContentPane(panel)
+        dialog.pack()
+        dialog.setSize(Math.max(dialog.getWidth(), 420), dialog.getHeight())
+        dialog.setLocationRelativeTo(IJ.getInstance())
+        dialog.setVisible(true)
+        window.dialog = dialog; window.line = line
+    }
+    activeCancelWindow = window
+    return window
+}
+
+/** Show `message` (a progress line of the tool) in the Cancel window, if there is one and Cancel was not pressed. */
+void sayInCancelWindow(String message) {
+    Map window = activeCancelWindow
+    if (window == null || !message || window.pressed.get()) return
+    javax.swing.SwingUtilities.invokeLater { window.line.setText(message) }
+}
+
+/** Close the Cancel window (whatever happened to the run). */
+void closeCancelWindow(Map window) {
+    if (window == null) return
+    activeCancelWindow = null
+    javax.swing.SwingUtilities.invokeLater { window.dialog.dispose() }
+}
+
+/** Run one task through Appose; Esc, the Cancel window (or the harness) requests cancel, a tool that ignores it is killed. */
 Map runTool(Map app, Map tool, Map inputs) {
     // groovylint-disable-next-line ExplicitLinkedListInstantiation
     def workerOutput = new LinkedList<String>()              // the worker's stderr tail: tracebacks, import errors, native crashes
@@ -1848,15 +1919,19 @@ Map runTool(Map app, Map tool, Map inputs) {
     listenForProgress(task, progress)
     def started = System.currentTimeMillis()
     Long cancelSent = null
+    Double closeSeconds = null
+    Map cancelWindow = null
     String running = "LabConstrictor: running " + (tool.label ?: tool.id) + ESC_HINT
     synchronized (progressLog) { progressLog.putAll([lastLogged: 0L, lastMessage: null, lastNews: started, tool: (tool.label ?: tool.id) as String]) }
     try {
         task.start()
         IJ.showStatus(running)
         IJ.log(running + "; progress is written here")
-        cancelSent = waitForTask(service, task, started, ended)
+        cancelWindow = openCancelWindow((tool.label ?: tool.id) as String)
+        cancelSent = waitForTask(service, task, started, ended, cancelWindow?.pressed as java.util.concurrent.atomic.AtomicBoolean)
     } finally {                                              // also when interrupted or when anything above throws
-        closeWorker(service)
+        closeCancelWindow(cancelWindow)
+        closeSeconds = closeWorker(service)
     }
     def published = ended.count == 0                         // the client has finished with the outcome: the outputs are all there
     def unpublished = task.status == Service.TaskStatus.COMPLETE && !published    // the status was set but the outputs never followed: not a success, said as a failure
@@ -1866,14 +1941,17 @@ Map runTool(Map app, Map tool, Map inputs) {
     else lcLog("ERROR", "task " + task.status + " tool=" + tool.id + " error=" + (error ?: "") + (workerOutput ? "\n--- worker output ---\n" + workerOutput.takeRight(LOG_WORKER_LINES).join("\n") : ""))
     return [status: unpublished ? "FAILED" : task.status.toString(), complete: complete, error: error, workerOutput: workerOutput.takeRight(OUTCOME_WORKER_LINES),
             outputs: published ? task.outputs : [:], progress: progress, workerAlive: service.isAlive(), cancelRequested: cancelSent != null, runningStatus: running,
-            seconds: (System.currentTimeMillis() - started) / MS_PER_SECOND]
+            seconds: (System.currentTimeMillis() - started) / MS_PER_SECOND, workerCloseSeconds: closeSeconds,
+            cancelWindow: cancelWindow == null ? null : [shown: true, pressed: cancelWindow.pressed.get()]]
 }
 
-/** After close(): wait for the worker to exit on its own, then kill it so no process is ever left behind. */
-void waitForExit(Service service, int timeoutMs) {
+/** After close(): wait for the worker to exit on its own, then kill it so no process is ever left behind. Returns whether it had to be killed. */
+boolean waitForExit(Service service, int timeoutMs) {
     def deadline = System.currentTimeMillis() + timeoutMs
     while (service.isAlive() && System.currentTimeMillis() < deadline) Thread.sleep(EXIT_POLL_MS)
-    if (service.isAlive()) lib("LCWorkers").killTree(service)
+    if (!service.isAlive()) return false
+    lib("LCWorkers").killTree(service)
+    return true
 }
 
 // ---- what became of a run: failure text, run record
@@ -1981,7 +2059,8 @@ void runAndShow(Map app, Map tool, Map inputs, Map run, Map summary) {
     try {
         outcome = runTool(app, tool, inputs)
         summary << [request: inputs, status: outcome.status, error: outcome.error, progress_events: outcome.progress,
-                    worker_alive_after: outcome.workerAlive, cancel_requested: outcome.cancelRequested, running_status: outcome.runningStatus]
+                    worker_alive_after: outcome.workerAlive, cancel_requested: outcome.cancelRequested, running_status: outcome.runningStatus,
+                    worker_close_s: outcome.workerCloseSeconds, cancel_window: outcome.cancelWindow]
         summary.timings.worker_run_s = outcome.seconds
         rememberCommand(app, tool, inputs, run.images, summary)
         tell = reportOutcome(app, outcome, run, summary)
