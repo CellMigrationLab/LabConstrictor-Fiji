@@ -396,12 +396,12 @@ class LCModule extends DefaultMutableModule {
 
 // ---- logging and hooks (the hooks are no-ops unless a test harness is supplied)
 hooks = [
-    interactive  : true,          // false: never block on modal error dialogs
+    interactive  : true,          // false: never block on modal dialogs (a test harness reads the summary instead); a run from a macro never shows one either (quietRun)
     overrides    : [:],           // parameter name -> value used as dialog default
     preferred    : { String kind -> null },   // "app" / "tool" -> the entry a chooser starts on (null: the one picked last, else the first)
     setup        : { },                       // called once when a run starts
     beforeDialog : { String title -> },       // called just before each dialog is shown
-    beforeMessage: { Map summary -> },        // called just before the message that ends a run (error, "nothing found"), after its run record is complete
+    beforeMessage: { Map summary -> },        // called just before the message that ends a run (a message result, an error, "nothing found"), after its run record is complete
     cancelAfterMs: { null },                  // ms after the start at which Cancel is sent on its own (null: never)
     maxShapes     : { null },                 // a smaller outline cap (null: MAX_SHAPES), so that a test needs no 50 000 outlines
     maxExportBytes: { null },                 // a smaller export limit (null: MAX_EXPORT_BYTES), so that a test needs no huge image
@@ -416,6 +416,26 @@ hooks = [
 def harnessPath = System.getenv("LC_FIJI_HARNESS")
 
 if (harnessPath) hooks += new GroovyShell(this.class.classLoader).evaluate(new File(harnessPath)) as Map
+
+// A run started from a macro (or with no screen) opens no modal dialog: nobody may be there to close it, and the macro would wait on it forever. What a dialog would
+// say goes to the Log and the status bar instead. Set by labConstrictorRun from the macro options first: the script runs on a thread of the ScriptService, where
+// IJ.isMacro() does not always know that a macro started it.
+quietRun = false
+
+/** Whether a modal dialog may be opened now: a person runs the plugin from the menu, and no test harness stands in for them. */
+boolean mayShowDialog() { return hooks.interactive && !quietRun }
+
+/** Tell the person what a dialog titled `title` would say: from the menu, that dialog (IJ.error when `error`, else IJ.showMessage); from a macro or with no screen,
+ *  the Log (unless the text is `logged` already) and the status bar, so that nothing waits for a click. With a test harness and no macro, nothing: it reads the summary. */
+void tellPerson(String title, String text, boolean error, boolean logged = false) {
+    if (mayShowDialog()) {
+        if (error) IJ.error(title, text) else IJ.showMessage(title, text)
+        return
+    }
+    if (!quietRun) return
+    if (!logged) IJ.log(title + ": " + text)
+    IJ.showStatus(title + ": " + (text.readLines().find { it.trim() } ?: "").trim())
+}
 
 /** The LabConstrictor home folder: $LC_HOME, else ~/.labconstrictor (registry, state, runs and the log live under it). */
 String lcHome() { System.getenv("LC_HOME") ?: (System.getProperty("user.home") + "/.labconstrictor") }
@@ -742,8 +762,8 @@ Map discoverApps() {
 def reportNoApps(Map found, Map summary) {
     def why = found.problems ? "\n\nSkipped:\n" + found.problems.join("\n") : ""
     lcLog("ERROR", "no usable apps in " + found.home + "/apps" + why.replace("\n", " | "))
-    if (hooks.interactive) IJ.error("LabConstrictor", "No LabConstrictor apps are registered in " + found.home + "/apps." + why +
-                                    "\n\nCheck with: labconstrictor-tools doctor   (log: " + new File(lcHome(), "logs/labconstrictor.log").path + ")")
+    tellPerson("LabConstrictor", "No LabConstrictor apps are registered in " + found.home + "/apps." + why +
+                                 "\n\nCheck with: labconstrictor-tools doctor   (log: " + new File(lcHome(), "logs/labconstrictor.log").path + ")", true)
     return hooks.finish(summary + [error: "no apps registered"])
 }
 
@@ -1316,11 +1336,13 @@ Map cancelled(Map summary) {
     return [aborted: true, result: hooks.finish(summary + [cancelled: true, status_line: "LabConstrictor: cancelled"])]
 }
 
-/** The way out of a window shown after a run (issue #58: the form that came back, or a chooser reached with Back): the person is done. Nothing is said: the status bar keeps
- *  what the last run said. `what` names the window for the log. */
+/** The way out of a window shown after a run (issue #58: the form that came back, or a chooser reached with Back): the person is done. Said as a Cancel on the first
+ *  form is (`cancelled`): the status bar and the Log say nothing more was run. `what` names the window for the log. */
 Map closed(Map summary, String what) {
+    IJ.showStatus("LabConstrictor: cancelled")
+    IJ.log("LabConstrictor: cancelled, nothing was run")
     lcLog("INFO", what + " was closed after the runs: nothing more is run")
-    return [aborted: true, result: hooks.finish(summary + [closed: true])]
+    return [aborted: true, result: hooks.finish(summary + [closed: true, status_line: "LabConstrictor: cancelled"])]
 }
 
 // ---- the app and tool picked last: the choosers start on them next time (issue #58)
@@ -1950,8 +1972,9 @@ void startPrune(Map app, Map summary) {
 }
 
 /** Run the tool, then keep the command and show the outcome; the run's owned folders are completed whatever happens (see finishRetention).
- *  The message that tells the person (an error, "nothing found") is shown after the folders are complete: a modal dialog waits for a click, and the run record
- *  must not wait with it (issue #57: the folder held only `.lc-owner.json` while the dialog was open, and `finished_utc` was the time of the click). */
+ *  The message that tells the person (a message result, an error, "nothing found") is shown after the folders are complete: a modal dialog waits for a click, and the
+ *  run record must not wait with it (issue #57: the folder held only `.lc-owner.json` while the dialog was open, and `finished_utc` was the time of the click).
+ *  From a macro there is no dialog at all (tellPerson). */
 void runAndShow(Map app, Map tool, Map inputs, Map run, Map summary) {
     Map outcome = null
     Closure tell = null
@@ -1971,7 +1994,7 @@ void runAndShow(Map app, Map tool, Map inputs, Map run, Map summary) {
     }
     if (tell != null) {
         hooks.beforeMessage(summary)
-        if (hooks.interactive) tell()
+        tell()
     }
 }
 
@@ -2123,7 +2146,7 @@ Map showResults(Map app, List results, Map run) {
                 case ["image", "labels"]: showImage(app, r, run, summary, r.name in replaced); break
                 case "table": showTable(r, summary, r.name in replaced); break
                 case "values": showValues(app, r, summary); break
-                case "message": showMessage(app, r, summary); break
+                case "message": showMessage(app, r, run, summary); break
                 case "points": showPoints(app, r, run, summary, r.name in replaced); break
                 case "shapes": showShapes(app, r, run, summary, r.name in replaced); break
                 case "file": showFile(r, run, summary); break
@@ -2206,12 +2229,13 @@ void showImage(Map app, Map r, Map run, Map summary, boolean replace = false) {
                                         x_origin: imp.getCalibration().xOrigin, y_origin: imp.getCalibration().yOrigin]
 }
 
-/** A message result: in the log, and in a dialog when a person is running the tool (markdown emphasis removed: a dialog shows plain text). */
-void showMessage(Map app, Map r, Map summary) {
+/** A message result: in the log now, and kept in `run.messages` for the dialog that reportOutcome has shown once the run record is complete (only when a person
+ *  is running the tool from the menu: see tellPerson). Markdown emphasis is removed: a dialog shows plain text. */
+void showMessage(Map app, Map r, Map run, Map summary) {
     def text = (r.text as String).replaceAll(/\*\*(.+?)\*\*/, '$1').replaceAll(/(?m)^\s*[-*] /, "\u2022 ")
     IJ.log(app.display_name + ": " + text)
     summary["message_" + r.name] = r.text
-    if (hooks.interactive) IJ.showMessage("LabConstrictor: " + app.display_name, text)
+    run.messages = ((run.messages ?: []) as List) + [text]
 }
 
 /** Why a points or outlines result is not drawn: the files are kept (the job folder is removed) and the sentence says where. Returns the kept path. */
@@ -2471,21 +2495,27 @@ double relativeDifference(FloatProcessor a, FloatProcessor b) {
 }
 
 /** Say what became of a run: show the results of a complete one, a plain message for "nothing found", an error for a failure, a status line for the rest.
- *  Returns the modal message to show the person, or null when there is none; the caller shows it once the run record is complete (see runAndShow). */
+ *  Returns what tells the person (the tool's messages, an error), or null when there is nothing; the caller calls it once the run record is complete (see runAndShow).
+ *  It opens a dialog only for a run from the menu; from a macro the text goes to the Log and the status bar (tellPerson). */
 Closure reportOutcome(Map app, Map outcome, Map run, Map summary) {
     String title = "LabConstrictor: " + app.display_name
     if (outcome.complete) {
         summary.interpreter = outcome.outputs.diagnostics
         summary << showResults(app, outcome.outputs.results, run)
-        if (summary.display_errors) return { IJ.error(title, "The tool finished, but not everything could be shown:\n" + summary.display_errors.join("\n")) }
+        List<String> messages = (run.messages ?: []) as List<String>      // already in the Log (showMessage)
+        List displayErrors = (summary.display_errors ?: []) as List         // each already in the Log (showResults)
+        if (messages || displayErrors) return {
+            messages.each { tellPerson(title, it, false, true) }
+            if (displayErrors) tellPerson(title, "The tool finished, but not everything could be shown:\n" + displayErrors.join("\n"), true, true)
+        }
     } else if (outcome.status == "FAILED" && !outcome.cancelRequested && (outcome.error ?: "") =~ /^\[(no_match|no_result)\] /) {
         // an outcome ("nothing found"), not a fault: a plain message, not an error dialog
         summary.no_match_message = outcome.error.replaceFirst(/^\[[a-z_]+\] /, "")
         IJ.showStatus("LabConstrictor: " + summary.no_match_message)
-        return { IJ.showMessage(title, summary.no_match_message) }
+        return { tellPerson(title, summary.no_match_message as String, false) }
     } else if (outcome.status in ["FAILED", "CRASHED"] && !outcome.cancelRequested) {
         summary.failure_message = failureMessage(outcome, summary)
-        return { IJ.error(title, summary.failure_message) }
+        return { tellPerson(title, summary.failure_message as String, true) }
     } else {
         reportEnd(outcome, summary)
     }
@@ -2664,10 +2694,10 @@ Map requestFromMacro(Map found, String macro, Map summary) {
     return [app: app, tool: tool, module: module]
 }
 
-/** A call that cannot start (bad macro options): say why in the log, the Log window and (interactively) a dialog, and finish with the error. */
+/** A call that cannot start (bad macro options): say why in the log, the Log window, the status bar and (from the menu only) a dialog, and finish with the error. */
 def failEarly(Map summary, String message) {
     lcLog("ERROR", "macro call rejected: " + message)
-    if (hooks.interactive) IJ.error("LabConstrictor", message)
+    tellPerson("LabConstrictor", message, true, true)
     IJ.log("LabConstrictor: " + message)
     return hooks.finish(summary + [error: message])
 }
@@ -2837,7 +2867,7 @@ def runRequest(Map app, Map tool, def module, Map summary) {
     String toolsProblem = runRecordProblem(app)
     if (toolsProblem != null) {                                   // the record is part of a run: no run with a Tools that cannot write it
         lcLog("ERROR", "refused: " + toolsProblem)
-        if (hooks.interactive) IJ.error("LabConstrictor", toolsProblem)
+        tellPerson("LabConstrictor", toolsProblem, true, true)
         IJ.log("LabConstrictor: " + toolsProblem)
         return hooks.finish(summary + [error: toolsProblem])
     }
@@ -2850,7 +2880,7 @@ def runRequest(Map app, Map tool, def module, Map summary) {
         } catch (IllegalArgumentException problem) {           // missing file, nothing chosen for a required image, a number beyond a limit: nothing is run, and it is said everywhere
             lcLog("INFO", "run refused: " + problem.message)
             IJ.log("LabConstrictor: " + problem.message)
-            if (hooks.interactive) IJ.error("LabConstrictor", problem.message)
+            tellPerson("LabConstrictor", problem.message, true, true)
             return hooks.finish(summary + [error: problem.message])
         }
         def (inputs, images, modifiers, frames) = exported
@@ -2866,17 +2896,22 @@ def runRequest(Map app, Map tool, def module, Map summary) {
 
 /** One run of the plugin: find the apps, take the request from the macro options or the dialogs, then run it. From the menu, the tool's form then comes back
  *  for the next run until the person presses Cancel (runAgain). A call from a macro runs once, with or without options: SciJava shows no dialog to a macro
- *  (it takes the starting values), so a form that came back would run again and again with nobody to press Cancel. */
+ *  (it takes the starting values), so a form that came back would run again and again with nobody to press Cancel. A call from a macro also opens no
+ *  message or error dialog (quietRun). */
 def labConstrictorRun() {
     hooks.setup()
     def started = System.nanoTime()
     def summary = newSummary()
+    def macro = macroOptions()        // read first: the menu command waits until it is taken, and it decides whether dialogs may open
+    boolean copying = macro && macro =~ /(^|\s)copy_last(=|\s|$)/
+    // "Copy last run as command" always arrives with copy_last=true (its command adds it): it is a macro call only when more options came with it
+    String given = copying ? macro.replaceFirst(/(^|\s)copy_last(=\S*)?/, "").trim() : macro
+    quietRun = given || IJ.isMacro() || java.awt.GraphicsEnvironment.isHeadless()
     def found = discoverApps()
     summary.timings.discovery_s = (System.nanoTime() - started) / NANOS_PER_SECOND
     if (!found.apps) return reportNoApps(found, summary)
 
-    def macro = macroOptions()
-    if (macro && macro =~ /(^|\s)copy_last(=|\s|$)/) return copyLastRun(macro, summary)   // menu entry "Copy last run as command": no dialog, nothing is run
+    if (copying) return copyLastRun(macro, summary)   // menu entry "Copy last run as command": no dialog, nothing is run
     def request = macro ? requestFromMacro(found, macro, summary) : requestFromDialog(found, summary)
     if (request.aborted) return request.result
     def result = runRequest(request.app, request.tool, request.module, summary)
@@ -2891,7 +2926,7 @@ def labConstrictorMain() {
     // groovylint-disable-next-line CatchThrowable
     } catch (Throwable problem) {          // the entry point: broad on purpose (anything, even an Error, must end in the log and a dialog, never a silent script)
         lcLog("ERROR", "unexpected failure: " + problem, problem)
-        if (hooks.interactive) IJ.error("LabConstrictor", "Unexpected error: " + problem + "\n\nThe full report is in the log file:\n" + new File(lcHome(), "logs/labconstrictor.log").path)
+        tellPerson("LabConstrictor", "Unexpected error: " + problem + "\n\nThe full report is in the log file:\n" + new File(lcHome(), "logs/labconstrictor.log").path, true)
         return hooks.finish([error: problem.toString()])
     }
 }

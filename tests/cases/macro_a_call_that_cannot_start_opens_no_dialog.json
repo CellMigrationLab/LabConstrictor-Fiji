@@ -1,0 +1,6 @@
+{"app": "synthetic", "tool": "Scalar echo",
+ "macro": "app=synthetic tool=[No such tool]",
+ "message_dialogs": true,
+ "expect": {"at": {"message_dialogs": [], "status": "$absent"},
+            "match": {"error": "unknown tool 'No such tool'"},
+            "ij_log_contains": ["LabConstrictor: unknown tool 'No such tool'"]}}

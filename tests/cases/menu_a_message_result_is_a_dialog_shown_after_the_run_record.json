@@ -1,0 +1,10 @@
+{"app": "interactions", "tool": "Show a shape",
+ "register": [{"name": "interactions", "prefix": "${PREFIX}", "module": "labconstrictor_tools.examples.interactions", "pythonpath": []}],
+ "overrides": {"set_shape": true, "shape": "bar", "size": 40},
+ "message_dialogs": true,
+ "script_mode_only": true,
+ "expect": {"status": "COMPLETE",
+            "at": {"message_dialogs.0.record.run_json": true, "message_dialogs.0.record.done": true, "message_dialogs.1": "$absent",
+                   "record_when_told": {"run_json": true, "done": true}},
+            "match": {"message_dialogs.0.title": "LabConstrictor: ", "message_dialogs.0.text": "Drew a bar of 40 px."},
+            "ij_log_contains": ["Drew a bar of 40 px."]}}

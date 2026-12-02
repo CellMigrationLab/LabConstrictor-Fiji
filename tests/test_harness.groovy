@@ -18,7 +18,7 @@ import javax.swing.JSpinner
 import javax.swing.SwingUtilities
 
 def cfg = new JsonSlurper().parseText(new File(System.getenv("LC_FIJI_CASE")).text)
-def report = [dialogs: [:], combo_items: [:], combo_selected: [:], tool_forms: [], runs: [], shown: []]
+def report = [dialogs: [:], combo_items: [:], combo_selected: [:], tool_forms: [], runs: [], shown: [], message_dialogs: []]
 def conformance = System.getenv("LC_CONFORMANCE") ? new JsonSlurper().parseText(new File(System.getenv("LC_CONFORMANCE")).getText("UTF-8")) : null   // labconstrictor_tools/conformance.json (run_cases.py sets it)
 def shots = new File(cfg.shots as String)
 shots.mkdirs()
@@ -164,7 +164,39 @@ def startClicker = { String title ->
     }
 }
 
+// "message_dialogs": true lets the script open its modal message and error dialogs (hooks.interactive), as for a person. Each ImageJ MessageDialog (IJ.showMessage,
+// IJ.error) that opens is noted in report.message_dialogs (title, text, and what the newest run record folder held at that moment), then closed as OK would close it,
+// so that a dialog the script should not have opened shows in the report instead of hanging the case.
+def runRecordNow = {
+    def runs = new File(System.getenv("LC_HOME") ?: (System.getProperty("user.home") + "/.labconstrictor"), "runs")
+    def newest = runs.listFiles()?.findAll { it.isDirectory() }?.max { it.name }
+    [folder: newest?.name, run_json: newest != null && new File(newest, "run.json").isFile(), done: newest != null && new File(newest, ".lc-done.json").isFile()]
+}
+def watchMessageDialogs = {
+    Thread watcher = new Thread({
+        def noted = Collections.newSetFromMap(new IdentityHashMap())
+        while (true) {
+            Window.getWindows().findAll { it instanceof ij.gui.MessageDialog && it.isShowing() && !noted.contains(it) }.each { Window dialog ->
+                noted << dialog
+                def lines = []
+                try {
+                    def field = ij.gui.MultiLineLabel.getDeclaredField("lines")
+                    field.setAccessible(true)
+                    components(dialog, ij.gui.MultiLineLabel).each { label -> lines.addAll((field.get(label) as String[]) ?: []) }
+                } catch (Throwable ignored) { }
+                report.message_dialogs << [title: (dialog as Dialog).getTitle(), text: lines.join("\n"), record: runRecordNow()]
+                screenshot(dialog, "message_dialog_" + report.message_dialogs.size())
+                SwingUtilities.invokeLater { dialog.dispose() }
+            }
+            Thread.sleep(100)
+        }
+    } as Runnable)
+    watcher.setDaemon(true)
+    watcher.start()
+}
+
 def preload = {
+    if (cfg.message_dialogs) watchMessageDialogs()
     cfg.system_properties?.each { k, v -> System.setProperty(k as String, v as String) }   // e.g. shorter progress-log intervals for a quick test
     if (cfg.script_macro) System.setProperty("lc.macro.options", cfg.script_macro as String)   // a macro call without the menu command (the script reads this property first)
     if (cfg.record) ij.plugin.frame.Recorder.record = true          // as if the Macro Recorder window were open
@@ -250,6 +282,7 @@ writeReport = { Map summary ->
     def lastTool = new File(System.getenv("LC_HOME") ?: (System.getProperty("user.home") + "/.labconstrictor"), "state/last_tool.json")
     summary.last_tool = lastTool.isFile() ? new JsonSlurper().parseText(lastTool.getText("UTF-8")) : null   // the app and tool the choosers start on next time
     summary.dialogs = report.dialogs
+    summary.message_dialogs = report.message_dialogs
     summary.combo_items = report.combo_items
     summary.spinner_values_after_selection = report.spinner_values_after_selection
     summary.steps = report.steps
@@ -275,7 +308,7 @@ writeReport = { Map summary ->
 }
 
 return [
-    interactive  : false,
+    interactive  : cfg.message_dialogs ? true : false,           // "message_dialogs": the modal dialogs open (and are noted and closed by watchMessageDialogs)
     overrides    : cfg.overrides ?: [:],
     preferred    : { String kind -> cfg.choose_remembered ? null : cfg[kind] },   // "choose_remembered": the choosers start where the host puts them (the app and tool picked last)
     setup        : preload,
