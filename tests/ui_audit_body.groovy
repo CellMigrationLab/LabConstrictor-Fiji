@@ -459,6 +459,7 @@ def setup = {
 
 return [
     interactive : false,                                     // never block on a modal error dialog: the failure is in the summary
+    cancelWindow: { false },                                 // the small Cancel window of a running tool is covered by tests/cases/cancel_window_*.json, not by this audit yet
     preferred   : { String kind -> null },
     setup       : setup,
     awaitPrune  : { true },
