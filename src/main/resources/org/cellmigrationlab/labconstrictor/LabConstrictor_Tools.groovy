@@ -1879,7 +1879,7 @@ Map openCancelWindow(String toolName) {
         }
         button.addActionListener { press() }
         dialog.setDefaultCloseOperation(javax.swing.WindowConstants.DO_NOTHING_ON_CLOSE)
-        dialog.addWindowListener(new java.awt.event.WindowAdapter() { void windowClosing(java.awt.event.WindowEvent e) { press() } })
+        dialog.addWindowListener(new java.awt.event.WindowAdapter() { void windowClosing(java.awt.event.WindowEvent ignored) { press() } })
         def panel = new javax.swing.JPanel(new java.awt.BorderLayout(12, 8))
         panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(10, 12, 10, 12))
         panel.add(line, java.awt.BorderLayout.CENTER)
