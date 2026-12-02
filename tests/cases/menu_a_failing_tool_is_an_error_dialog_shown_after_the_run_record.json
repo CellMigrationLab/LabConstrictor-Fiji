@@ -1,0 +1,7 @@
+{"app": "crashy", "tool": "Raises with a traceback",
+ "register": [{"name": "crashy", "prefix": "${PREFIX}", "module": "tools", "pythonpath": ["${V3}/tests/crashy_app"]}],
+ "message_dialogs": true,
+ "script_mode_only": true,
+ "expect": {"status": "FAILED",
+            "at": {"message_dialogs.0.record.run_json": true, "message_dialogs.0.record.done": true, "message_dialogs.1": "$absent"},
+            "match": {"message_dialogs.0.title": "LabConstrictor: ", "message_dialogs.0.text": "ZeroDivisionError"}}}

@@ -1,0 +1,7 @@
+{"app": "interactions", "tool": "Show a shape",
+ "register": [{"name": "interactions", "prefix": "${PREFIX}", "module": "labconstrictor_tools.examples.interactions", "pythonpath": []}],
+ "macro": "app=interactions tool=[Show a shape] size=40",
+ "message_dialogs": true,
+ "expect": {"status": "COMPLETE",
+            "at": {"message_dialogs": [], "message_note": "Drew a **square** of 40 px."},
+            "ij_log_contains": ["Drew a square of 40 px."]}}

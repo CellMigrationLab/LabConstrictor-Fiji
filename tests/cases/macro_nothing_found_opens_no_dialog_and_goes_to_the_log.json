@@ -1,0 +1,8 @@
+{"app": "nullable", "tool": "No match",
+ "register": [{"name": "nullable", "prefix": "${PREFIX}", "module": "tools", "pythonpath": ["${V3}/tests/nullable_app"]}],
+ "macro": "app=nullable tool=[No match]",
+ "message_dialogs": true,
+ "expect": {"status": "FAILED",
+            "at": {"message_dialogs": []},
+            "match": {"no_match_message": "No match found: try another setting."},
+            "ij_log_contains": ["No match found: try another setting."]}}

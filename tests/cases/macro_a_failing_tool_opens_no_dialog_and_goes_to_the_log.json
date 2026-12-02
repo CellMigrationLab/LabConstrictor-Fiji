@@ -1,0 +1,8 @@
+{"app": "crashy", "tool": "Raises with a traceback",
+ "register": [{"name": "crashy", "prefix": "${PREFIX}", "module": "tools", "pythonpath": ["${V3}/tests/crashy_app"]}],
+ "macro": "app=crashy tool=[Raises with a traceback] a=1",
+ "message_dialogs": true,
+ "expect": {"status": "FAILED",
+            "at": {"message_dialogs": []},
+            "match": {"failure_message": "ZeroDivisionError"},
+            "ij_log_contains": ["ZeroDivisionError", "Run record: "]}}
