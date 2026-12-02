@@ -8,12 +8,12 @@
  "expect": {
   "at": {
    "closed": true,
-   "status_line": "LabConstrictor: cancelled",
+   "status_line": "LabConstrictor: done, nothing more was run",
    "runs.0.status": "COMPLETE",
    "runs.1": "$absent",
    "tool_forms.1": "$present"
   },
-  "ij_log_contains": ["LabConstrictor: cancelled, nothing was run"]
+  "ij_log_contains": ["LabConstrictor: done, nothing more was run"]
  },
  "script_mode_only": true
 }

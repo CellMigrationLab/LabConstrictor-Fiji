@@ -1336,13 +1336,13 @@ Map cancelled(Map summary) {
     return [aborted: true, result: hooks.finish(summary + [cancelled: true, status_line: "LabConstrictor: cancelled"])]
 }
 
-/** The way out of a window shown after a run (issue #58: the form that came back, or a chooser reached with Back): the person is done. Said as a Cancel on the first
- *  form is (`cancelled`): the status bar and the Log say nothing more was run. `what` names the window for the log. */
+/** The way out of a window shown after a run (issue #58: the form that came back, or a chooser reached with Back): the person is done. The status bar and the
+ *  Log say nothing more was run, not "cancelled": the run before it did finish. `what` names the window for the log. */
 Map closed(Map summary, String what) {
-    IJ.showStatus("LabConstrictor: cancelled")
-    IJ.log("LabConstrictor: cancelled, nothing was run")
+    IJ.showStatus("LabConstrictor: done, nothing more was run")
+    IJ.log("LabConstrictor: done, nothing more was run")
     lcLog("INFO", what + " was closed after the runs: nothing more is run")
-    return [aborted: true, result: hooks.finish(summary + [closed: true, status_line: "LabConstrictor: cancelled"])]
+    return [aborted: true, result: hooks.finish(summary + [closed: true, status_line: "LabConstrictor: done, nothing more was run"])]
 }
 
 // ---- the app and tool picked last: the choosers start on them next time (issue #58)

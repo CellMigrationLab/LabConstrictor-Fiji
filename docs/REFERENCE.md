@@ -59,7 +59,7 @@ Fiji builds the dialog before anything is typed. So it asks the source tool with
 ### Choosers, Run again and Back
 
 - The app and tool choosers are skipped when they have one entry. They start on the app and tool picked last (`<LC_HOME>/state/last_tool.json`), or on the first entry. Apps are sorted; two tools with the same label are listed as `label (id)`.
-- **Run again.** After a run started from the menu, the same tool's form comes back until Cancel is pressed; that Cancel, like a Cancel on the first form, puts `LabConstrictor: cancelled` in the status bar and `cancelled, nothing was run` in the Log. Each run has its own run record and Log lines. The form starts from the previous values, except:
+- **Run again.** After a run started from the menu, the same tool's form comes back until Cancel is pressed; that Cancel puts `LabConstrictor: done, nothing more was run` in the status bar and the Log (not `cancelled`: the run before it finished). Each run has its own run record and Log lines. The form starts from the previous values, except:
   - an image's "(or file)" field starts empty, so the image follows the open window again;
   - a `clear_after_run` parameter goes back to its default after a run that succeeded (it keeps its value after a failed or cancelled run, so it can be corrected);
   - a dropdown keeps its previous entry only if it still lists it;
