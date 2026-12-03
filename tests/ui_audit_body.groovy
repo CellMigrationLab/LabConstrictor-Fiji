@@ -320,14 +320,14 @@ def handleFileChooser = { FileDialog chooser ->
     System.exit(0)
 }
 
-// Mode cancel_window: the run of the case starts as in mode run; when the tool's small Cancel window (named CANCEL_WINDOW) opens, its lines are noted and, plan.press_after_ms
+// Mode cancel_window: the run of the case starts as in mode run; when the tool's small Cancel window (named by cancelWindowName) opens, its lines are noted and, plan.press_after_ms
 // later, its Cancel button gets a real click. Obs cancel_window: whether it was seen, its title and lines, whether the click was made and whether it closed by the end.
-String CANCEL_WINDOW = "lc-cancel-window"
+String cancelWindowName = "lc-cancel-window"
 def pressCancelWindow = {
     long deadline = System.currentTimeMillis() + DIALOG_WAIT_MS
     Window found = null
     while (found == null && System.currentTimeMillis() < deadline) {
-        found = tree.showingWindows().find { it.name == CANCEL_WINDOW }
+        found = tree.showingWindows().find { it.name == cancelWindowName }
         if (found == null) Thread.sleep(POLL_MS)
     }
     if (found == null) {
@@ -355,7 +355,7 @@ def drive = {
     while (System.currentTimeMillis() < deadline) {
         def windows = tree.showingWindows()
         def file = windows.find { it instanceof FileDialog && !handled.contains(it) }
-        Dialog dialog = windows.find { it instanceof Dialog && !(it instanceof FileDialog) && !handled.contains(it) && it.title && it.name != CANCEL_WINDOW }
+        Dialog dialog = windows.find { it instanceof Dialog && !(it instanceof FileDialog) && !handled.contains(it) && it.title && it.name != cancelWindowName }
         if (file) {
             handled << file
             if (handleFileChooser(file)) continue
