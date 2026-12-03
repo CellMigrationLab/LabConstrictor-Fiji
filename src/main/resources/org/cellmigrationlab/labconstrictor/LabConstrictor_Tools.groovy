@@ -2985,9 +2985,11 @@ def labConstrictorRun() {
     def summary = newSummary()
     def macro = macroOptions()        // read first: the menu command waits until it is taken, and it decides whether dialogs may open
     boolean copying = macro && macro =~ /(^|\s)copy_last(=|\s|$)/
-    // "Copy last run as command" always arrives with copy_last=true (its command adds it): it is a macro call only when more options came with it
-    String given = copying ? macro.replaceFirst(/(^|\s)copy_last(=\S*)?/, "").trim() : macro
-    quietRun = given || IJ.isMacro() || java.awt.GraphicsEnvironment.isHeadless()
+    // "Copy last run as command" always arrives with copy_last=true (its command adds it), and with macro_call=true when a macro called it (its command
+    // knows: it runs on the macro's thread): it is a macro call then, or when more options came with it
+    boolean macroCall = copying && macro =~ /(^|\s)macro_call=true(\s|$)/
+    String given = copying ? macro.replaceFirst(/(^|\s)copy_last(=\S*)?/, "").replaceFirst(/(^|\s)macro_call=true/, "").trim() : macro
+    quietRun = given || macroCall || IJ.isMacro() || java.awt.GraphicsEnvironment.isHeadless()
     def found = discoverApps()
     summary.timings.discovery_s = (System.nanoTime() - started) / NANOS_PER_SECOND
     if (!found.apps) return reportNoApps(found, summary)
