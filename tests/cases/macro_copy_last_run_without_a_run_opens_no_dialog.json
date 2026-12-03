@@ -1,0 +1,7 @@
+{"app": "synthetic", "tool": "Kitchen sink",
+ "register": [{"name": "interactions", "prefix": "${PREFIX}", "module": "labconstrictor_tools.examples.interactions", "pythonpath": []}],
+ "macro": "copy_last=true macro_call=true",
+ "message_dialogs": true,
+ "expect": {"at": {"message_dialogs": []},
+            "match": {"error": "nothing to copy yet"},
+            "ij_log_contains": ["LabConstrictor: nothing to copy yet"]}}

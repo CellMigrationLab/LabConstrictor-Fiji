@@ -42,6 +42,7 @@ def expected_ids(schema: dict[str, Any], settings: Settings, tool_ids: list[str]
     if "panel" in settings.parts:
         ids += ["ui_fiji_panel_" + name for name in PANEL_IDS]
         ids += fj1b_ids([t for t in schema["tools"] if t["id"] in tool_ids])
+        ids.append("ui_fiji_cancel_window")
     if "tools" in settings.parts:
         for tool_id in tool_ids:
             key = sanitize(tool_id)
@@ -74,7 +75,8 @@ class Audit:
 
     # ---------------------------------------------------------------- one Fiji start
     def start(self, mode: str, tool: Optional[dict[str, Any]] = None, emit_panel: bool = False, fills: Optional[list[dict[str, Any]]] = None,
-              preload: Optional[list[dict[str, str]]] = None, option: Optional[str] = None, cwd: Optional[Path] = None) -> tuple[Launch, list[dict[str, Any]]]:
+              preload: Optional[list[dict[str, str]]] = None, option: Optional[str] = None, cwd: Optional[Path] = None,
+              press_after_ms: Optional[int] = None) -> tuple[Launch, list[dict[str, Any]]]:
         """One Fiji start for `mode` (see tests/ui_audit_body.groovy); returns it and the activation rows it reported (they are in the matrix already)."""
         assert self.schema is not None
         names = tool_choice_names(self.schema)
@@ -83,7 +85,7 @@ class Audit:
         plan = {"mode": mode, "app": self.app, "tool_choice": names[self.schema["tools"].index(chosen)], "tool_label": chosen["label"], "tool_id": chosen["id"],
                 "tool_key": sanitize(chosen["id"]), "shots": str(self.shots_dir), "emit_panel": emit_panel, "fills": fills or [], "preload": preload or [],
                 "script_macro": option if mode == "copy" else None, "inject": self.s.inject if mode in ("controls", "run") else None,
-                "settle_timeout_ms": int(self.s.settle_timeout * 1000)}
+                "settle_timeout_ms": int(self.s.settle_timeout * 1000), "press_after_ms": press_after_ms}
         work = Path(tempfile.mkdtemp(prefix="lcaudit_plan_"))
         (work / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
         env = dict(os.environ, LC_HOME=self.s.home, LC_FIJI_HARNESS=os.environ.get("LC_BODY_OVERRIDE", str(HERE / "ui_audit_body.groovy")), LC_UI_PLAN=str(work / "plan.json"),
@@ -546,7 +548,48 @@ class Audit:
                 self.m.add("ui_fiji_panel_log", "NOT_RUN", "no tool completed a run, so there is no Log of a run to read")
         if "panel" in self.s.parts:
             fj1b_rows(self, tools)
+            self.panel_cancel_window(tools, cases)
         self.controls_row()
+
+    def panel_cancel_window(self, tools: list[dict[str, Any]], cases: list[dict[str, Any]]) -> None:
+        """ui_fiji_cancel_window: the first case that sets cancel_after_s runs through the form, and the running tool's small Cancel window gets a real click on its Cancel
+        button that long after it opened. The run must end CANCELED, the worker gone, the press recorded by the plugin, and the window closed."""
+        wanted = {t["id"]: t for t in tools}
+        case = next((c for c in cases if c.get("cancel_after_s") and not c.get("skip") and c["tool"] in wanted), None)
+        if case is None:
+            self.m.add("ui_fiji_cancel_window", "HUMAN", "no case of lc_tests/cases.json sets cancel_after_s, so no run lasts long enough to press the Cancel window of")
+            return
+        tool = wanted[case["tool"]]
+        inputs = absolute_inputs(case, tool, self.tests_dir)
+        preload = preload_for(tool, inputs, self.tests_dir)
+        launch, _rows = self.start("cancel_window", tool, fills=build_fills(tool, inputs, preload), preload=preload, cwd=self.scratch_copy(),
+                                   press_after_ms=int(float(case["cancel_after_s"]) * 1000))
+        finish = launch.finish()
+        seen = self.obs(launch, "cancel_window")
+        problems: list[str] = []
+        if not seen or not seen[-1].get("seen"):
+            problems.append("no Cancel window appeared while the tool ran")
+        elif not seen[-1].get("pressed"):
+            problems.append(str(seen[-1].get("problem") or "its Cancel button was not pressed"))
+        if finish is None:
+            problems.append(launch.ended())
+        else:
+            summary = finish["summary"]
+            if summary.get("status") != "CANCELED":
+                problems.append("the run ended %r, not CANCELED" % summary.get("status"))
+            if summary.get("worker_alive_after"):
+                problems.append("the worker was still alive after the run")
+            if (summary.get("cancel_window") or {}).get("pressed") is not True:
+                problems.append("the plugin did not record the press (summary cancel_window %r)" % summary.get("cancel_window"))
+            if any(w.get("dialog") and w.get("title") == "LabConstrictor: " + tool["label"] for w in finish.get("shown", [])):
+                problems.append("the Cancel window was still open after the run")
+        if finish is None and not launch.records:
+            self.conclude(["ui_fiji_cancel_window"], launch, tool["id"])
+            return
+        lines = "; ".join(str(x) for x in (seen[-1].get("lines") or [])) if seen else ""
+        self.m.add("ui_fiji_cancel_window", "FAIL" if problems else "PASS", "; ".join(problems) if problems else
+                   "a real click on Cancel in the window of '%s' (%s s after it opened; it showed: %s) ended the run CANCELED, the worker gone, the window closed" % (
+                       tool["label"], case["cancel_after_s"], lines[:120]), tool=tool["id"], seconds=launch.seconds)
 
     def controls_row(self) -> None:
         """ui_fiji_controls_all_known, two-sided: no control found is outside the table AND every dialog the audit meant to read was read (a form with zero controls found fails)."""

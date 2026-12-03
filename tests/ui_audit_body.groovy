@@ -6,7 +6,7 @@
 //   {"kind": "components", "scope", "controls", "unknown", "texts", "geometry", "windows"}   everything one dialog holds, where it is and which windows show
 //   {"kind": "finish", "summary": {...}, ...}                                   the plugin's own summary of the run (the product's `finish` hook); always the last line
 //   {"kind": "fatal", "detail"}                                                 the audit of this start cannot go on
-// Modes: cancel (Cancel on the first chooser), chooser (read the choosers and the tool offered, then Cancel), controls (open the form, press every control, Cancel),
+// Modes: cancel_window (run a case and press the running tool's Cancel window), cancel (Cancel on the first chooser), chooser (read the choosers and the tool offered, then Cancel), controls (open the form, press every control, Cancel),
 //        run (fill the form from the case, screenshot it, OK, screenshot the result), copy (the "Copy last run as command" entry; no dialog).
 // plan.inject (negative controls of tests/ui_audit_negative.py): extra_control | remove_control | offscreen_ok | blank_screens.
 import groovy.json.JsonOutput
@@ -14,6 +14,7 @@ import groovy.json.JsonSlurper
 import groovy.transform.Field
 import ij.IJ
 import ij.WindowManager
+import java.awt.Component
 import java.awt.Container
 import java.awt.Dialog
 import java.awt.FileDialog
@@ -305,7 +306,7 @@ def handleForm = { Dialog dialog, Map state ->
 // the case's file is put into it and it is closed as a person's OK would, and the driver goes on; otherwise the prompt is closed and this start ends (no click: see cancelAndLeave).
 def handleFileChooser = { FileDialog chooser ->
     emit([kind: "obs", what: "single_input_prompt", title: chooser.title, open: chooser.mode == FileDialog.LOAD])
-    if (plan.mode == "run" && plan.fills && plan.fills[0].value) {
+    if (plan.mode in ["run", "cancel_window"] && plan.fills && plan.fills[0].value) {
         File target = new File(plan.fills[0].value as String)
         Thread.sleep(SETTLE_MS)
         screenshot("form", new java.awt.Rectangle(screenSize()))
@@ -319,6 +320,34 @@ def handleFileChooser = { FileDialog chooser ->
     System.exit(0)
 }
 
+// Mode cancel_window: the run of the case starts as in mode run; when the tool's small Cancel window (named CANCEL_WINDOW) opens, its lines are noted and, plan.press_after_ms
+// later, its Cancel button gets a real click. Obs cancel_window: whether it was seen, its title and lines, whether the click was made and whether it closed by the end.
+String CANCEL_WINDOW = "lc-cancel-window"
+def pressCancelWindow = {
+    long deadline = System.currentTimeMillis() + DIALOG_WAIT_MS
+    Window found = null
+    while (found == null && System.currentTimeMillis() < deadline) {
+        found = tree.showingWindows().find { it.name == CANCEL_WINDOW }
+        if (found == null) Thread.sleep(POLL_MS)
+    }
+    if (found == null) {
+        emit([kind: "obs", what: "cancel_window", seen: false])
+        return
+    }
+    long opened = System.currentTimeMillis()
+    while (System.currentTimeMillis() - opened < (plan.press_after_ms as long) && found.isShowing()) Thread.sleep(POLL_MS)
+    def lines = tree.onEdt { (found as Container).components.collectMany { c -> c instanceof Container ? c.components.findAll { it instanceof JLabel }*.text : [] } }
+    def cancel = tree.onEdt { def all = []; def walk; walk = { Component c -> if (c instanceof JButton) all << c; if (c instanceof Container) c.components.each { walk(it) } }; walk(found); all.find { it.text == "Cancel" } }
+    String problem = null
+    if (!found.isShowing()) problem = "the window closed before " + plan.press_after_ms + " ms (the run ended first)"
+    else if (cancel == null) problem = "the window has no Cancel button"
+    else {
+        screenshot("cancel_window", tree.onEdt { found.bounds })
+        try { tree.realClick(cancel) } catch (AssertionError refused) { problem = "a real click on Cancel failed: " + refused.message }
+    }
+    emit([kind: "obs", what: "cancel_window", seen: true, title: (found as Dialog).title, lines: lines, pressed: problem == null, problem: problem])
+}
+
 def drive = {
     def handled = [] as Set
     def state = [okPending: null]
@@ -326,7 +355,7 @@ def drive = {
     while (System.currentTimeMillis() < deadline) {
         def windows = tree.showingWindows()
         def file = windows.find { it instanceof FileDialog && !handled.contains(it) }
-        Dialog dialog = windows.find { it instanceof Dialog && !(it instanceof FileDialog) && !handled.contains(it) && it.title }
+        Dialog dialog = windows.find { it instanceof Dialog && !(it instanceof FileDialog) && !handled.contains(it) && it.title && it.name != CANCEL_WINDOW }
         if (file) {
             handled << file
             if (handleFileChooser(file)) continue
@@ -454,12 +483,13 @@ def setup = {
         preloaded << item.title
     }
     if (plan.script_macro) System.setProperty("lc.macro.options", plan.script_macro as String)   // the "copy_last" call without the menu command (the script reads this property first)
+    if (plan.mode == "cancel_window") Thread.start(pressCancelWindow)
     if (plan.mode != "copy") Thread.start(driver)
 }
 
 return [
     interactive : false,                                     // never block on a modal error dialog: the failure is in the summary
-    cancelWindow: { false },                                 // the small Cancel window of a running tool is covered by tests/cases/cancel_window_*.json, not by this audit yet
+    cancelWindow: { plan.mode == "cancel_window" },          // the small Cancel window of a running tool: only in the start that presses it (ui_fiji_cancel_window), so no other check sees it
     preferred   : { String kind -> null },
     setup       : setup,
     awaitPrune  : { true },

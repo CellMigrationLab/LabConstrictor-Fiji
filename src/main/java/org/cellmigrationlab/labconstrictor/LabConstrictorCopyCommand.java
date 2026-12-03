@@ -13,6 +13,9 @@ public class LabConstrictorCopyCommand extends LabConstrictorCommand {
 	@Override
 	protected String macroOptions() {
 		final String given = ij.Macro.getOptions();   // run("Copy last run as command", "kind=python") picks the Python snippet
-		return "copy_last=true" + (given == null || given.trim().isEmpty() ? "" : " " + given);
+		// Read here, on the caller's thread: the script runs on a thread of the ScriptService, where IJ.isMacro() does not
+		// know that a macro started it. A macro call opens no dialog that waits for a click ("nothing to copy yet" included).
+		final boolean fromMacro = ij.IJ.isMacro() || given != null;
+		return "copy_last=true" + (fromMacro ? " macro_call=true" : "") + (given == null || given.trim().isEmpty() ? "" : " " + given);
 	}
 }
