@@ -775,12 +775,15 @@ def reportNoApps(Map found, Map summary) {
 }
 
 // ---- the dialog
-/** An empty module description (title = label = name) that the dialog items are added to. */
+/** An empty module description (title = label = name) that the dialog items are added to. It is marked `no-record`: Fiji's macro recorder (imagej-legacy) would
+ *  otherwise write each dialog as its own line, run("<dialog title>", ...) (the app chooser as run("LabConstrictor", "choice=...")), which a macro cannot replay.
+ *  The one line a run leaves is that of the menu command, run("LabConstrictor Tools...", "app=... tool=..."), with the options recordRun gives it. */
 MutableModuleInfo newInfo(String title) {
     def info = new DefaultMutableModuleInfo()
     info.setModuleClass(LCModule)
     info.setLabel(title)
     info.setName(title)
+    info.set("no-record", "true")
     return info
 }
 
