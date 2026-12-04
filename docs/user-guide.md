@@ -13,9 +13,9 @@ You do not need Java, Maven or Python of your own.
 
 ## Install
 
-The current version is `v0.1.0-alpha.10`.
+The current version is `v0.1.0-alpha.11`.
 
-1. **Download the plugin.** Get [`labconstrictor-fiji-v0.1.0-alpha.10.jar`](https://github.com/CellMigrationLab/LabConstrictor-Fiji/releases/download/v0.1.0-alpha.10/labconstrictor-fiji-v0.1.0-alpha.10.jar). Newer versions, when there are any, are on the [Releases page](https://github.com/CellMigrationLab/LabConstrictor-Fiji/releases).
+1. **Download the plugin.** Get [`labconstrictor-fiji-v0.1.0-alpha.11.jar`](https://github.com/CellMigrationLab/LabConstrictor-Fiji/releases/download/v0.1.0-alpha.11/labconstrictor-fiji-v0.1.0-alpha.11.jar). Newer versions, when there are any, are on the [Releases page](https://github.com/CellMigrationLab/LabConstrictor-Fiji/releases).
 2. **Put it into Fiji's `plugins` folder.** Move the file into the `plugins` folder of your Fiji itself, not into a subfolder: `Fiji.app/plugins/`, or `Fiji/plugins/` in the current Linux and Windows downloads. Remove any older `labconstrictor-fiji-*.jar` from that folder. On macOS, `Fiji.app` opens as an app: right-click it and choose **Show Package Contents** to see the `plugins` folder.
 3. **Restart Fiji.** Close Fiji and start it again.
 
@@ -23,7 +23,7 @@ The current version is `v0.1.0-alpha.10`.
 > **Updating.** There is no Fiji update site yet. To update, repeat these steps with the newer file.
 
 > [!TIP]
-> **Without the jar.** The same release has `labconstrictor-fiji-script-v0.1.0-alpha.10.zip`. Unzip it so that the script `LabConstrictor_Tools.groovy` and its `lib` folder both sit in `scripts/Plugins/LabConstrictor/` of your Fiji (`Fiji.app/` or `Fiji/`). The menu entry is then **Plugins > LabConstrictor > LabConstrictor Tools** (no dots). Install the jar or the script, not both, or the menu lists the entry twice. Running a tool from a macro needs the jar.
+> **Without the jar.** The same release has `labconstrictor-fiji-script-v0.1.0-alpha.11.zip`. Unzip it so that the script `LabConstrictor_Tools.groovy` and its `lib` folder both sit in `scripts/Plugins/LabConstrictor/` of your Fiji (`Fiji.app/` or `Fiji/`). The menu entry is then **Plugins > LabConstrictor > LabConstrictor Tools** (no dots). Install the jar or the script, not both, or the menu lists the entry twice. Running a tool from a macro needs the jar.
 
 ## Open it
 
