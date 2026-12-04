@@ -775,12 +775,15 @@ def reportNoApps(Map found, Map summary) {
 }
 
 // ---- the dialog
-/** An empty module description (title = label = name) that the dialog items are added to. */
+/** An empty module description (title = label = name) that the dialog items are added to. It is marked `no-record`: Fiji's macro recorder (imagej-legacy) would
+ *  otherwise write each dialog as its own line, run("<dialog title>", ...) (the app chooser as run("LabConstrictor", "choice=...")), which a macro cannot replay.
+ *  The one line a run leaves is that of the menu command, run("LabConstrictor Tools...", "app=... tool=..."), with the options recordRun gives it. */
 MutableModuleInfo newInfo(String title) {
     def info = new DefaultMutableModuleInfo()
     info.setModuleClass(LCModule)
     info.setLabel(title)
     info.setName(title)
+    info.set("no-record", "true")
     return info
 }
 
@@ -1490,6 +1493,7 @@ def runAgain(Map found, Map request, Map summary, def result) {
     def typed = [:]              // app/tool -> what its form held when Back was pressed (requestFromDialog)
     boolean going = true
     while (going) {
+        if (!comesBack(last.tool, lastSummary)) break
         def next = newSummary()
         int apps = found.apps.size(), tools = toolChoices(last.app).size()
         def again = askTool(last.app, last.tool, next, [previous: [values: new LinkedHashMap(last.module.getInputs()), states: last.module.states ?: [:], status: lastSummary.status],
@@ -1509,6 +1513,12 @@ def runAgain(Map found, Map request, Map summary, def result) {
         }
     }
     return lastResult
+}
+
+/** Whether the form of `tool` comes back after the run summed up in `summary`: always, unless the tool says `run_again: false` (@tool(run_again=False), a long
+ *  training for example) and the run completed. After a failed or cancelled run the form still comes back, so the person can fix a value and try again. */
+boolean comesBack(Map tool, Map summary) {
+    return !(tool.run_again == false && summary.status == "COMPLETE")
 }
 
 // ---- the request: harvested values -> files and values for the worker

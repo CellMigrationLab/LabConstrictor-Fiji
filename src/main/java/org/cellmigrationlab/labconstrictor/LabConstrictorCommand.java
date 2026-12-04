@@ -55,6 +55,8 @@ public class LabConstrictorCommand implements Command {
 			// script has consumed them (the property is JVM-wide, the wait makes it behave like a private channel).
 			final String macroOptions = macroOptions();
 			final ScriptInfo script = new ScriptInfo(context, "LabConstrictor_Tools.groovy", new StringReader(readScript()));
+			// The macro recorder records this command (its menu label); the script started here is not a command of its own.
+			script.set("no-record", "true");
 			final java.util.concurrent.Future<?> running;
 			synchronized (HANDOFF) {
 				if (macroOptions != null && !macroOptions.trim().isEmpty()) System.setProperty(OPTIONS_PROPERTY, macroOptions);
