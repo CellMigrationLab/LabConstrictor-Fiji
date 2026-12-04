@@ -53,6 +53,15 @@
             check("a pixel size that followed the image follows it again (no image here: unknown, cleared)",
                   followed[0].getInput("ps").getDefaultValue() == 0.0d && followed[2].ps.state == "unset", followed[0].getInput("ps").getDefaultValue() + " " + followed[2].ps)
         },
+        again_a_tool_with_run_again_false_does_not_come_back_after_a_run_that_completed: {
+            check("a tool without run_again comes back after a run that completed", lc.comesBack(tool, [status: "COMPLETE"]))
+            def once = tool + [run_again: false]
+            check("run_again false: no form after a run that completed", !lc.comesBack(once, [status: "COMPLETE"]))
+            ["FAILED", "CANCELED", null].each { String status ->
+                check("run_again false: the form still comes back after a run that did not complete (" + status + ")", lc.comesBack(once, [status: status]))
+            }
+            check("run_again true (written by hand) is the default", lc.comesBack(tool + [run_again: true], [status: "COMPLETE"]))
+        },
         again_the_choosers_start_on_the_app_and_tool_picked_last: {
             def choices = lc.toolChoices([schema: [tools: [[id: "one", label: "One"], [id: "two", label: "Same"], [id: "three", label: "Same"]]]])
             check("the entry of a tool", lc.toolChoiceOf(choices, "one") == "One")

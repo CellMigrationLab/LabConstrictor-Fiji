@@ -59,7 +59,7 @@ Fiji builds the dialog before anything is typed. So it asks the source tool with
 ### Choosers, Run again and Back
 
 - The app and tool choosers are skipped when they have one entry. They start on the app and tool picked last (`<LC_HOME>/state/last_tool.json`), or on the first entry. Apps are sorted; two tools with the same label are listed as `label (id)`.
-- **Run again.** After a run started from the menu, the same tool's form comes back until Cancel is pressed; that Cancel puts `LabConstrictor: done, nothing more was run` in the status bar and the Log (not `cancelled`: the run before it finished). Each run has its own run record and Log lines. The form starts from the previous values, except:
+- **Run again.** After a run started from the menu, the same tool's form comes back until Cancel is pressed (not after a completed run of a tool declared with `@tool(..., run_again=False)`, such as a long training: the form comes back only when its run failed or was cancelled); that Cancel puts `LabConstrictor: done, nothing more was run` in the status bar and the Log (not `cancelled`: the run before it finished). Each run has its own run record and Log lines. The form starts from the previous values, except:
   - an image's "(or file)" field starts empty, so the image follows the open window again;
   - a `clear_after_run` parameter goes back to its default after a run that succeeded (it keeps its value after a failed or cancelled run, so it can be corrected);
   - a dropdown keeps its previous entry only if it still lists it;
@@ -195,7 +195,7 @@ With the jar installed, a macro line runs a tool without a dialog:
 - A macro call runs once; the form does not come back.
 - A macro call opens no dialog that waits for a click: a message result, "nothing found", a failure or a call that cannot start goes to the Log and the status bar (and the run record), and the macro goes on with its next line. The same holds when ImageJ says a macro is running.
 
-The **Macro Recorder** records runs made through the dialog as such `run(...)` lines, one line per run, with unset optional values left out. The line always names the app (`app=`), also when only one app is installed and its chooser was skipped.
+The **Macro Recorder** records runs made through the dialog as such `run(...)` lines, one line per run, with unset optional values left out. The line always names the app (`app=`), also when only one app is installed and its chooser was skipped. Only that line is recorded: the app chooser, the tool chooser and the form leave no line of their own (before v0.1.0-alpha.11 they did, as `run("LabConstrictor", ...)` and the like, which a macro cannot replay; delete such lines from an older recording).
 
 Not available: headless mode, keeping one worker alive across calls in a loop, and a separate menu entry per tool.
 
