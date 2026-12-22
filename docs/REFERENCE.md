@@ -25,7 +25,7 @@ The install steps for users, the current version and the troubleshooting list ar
 - `labconstrictor-tools list` and `labconstrictor-tools doctor` show which apps are registered and why one is skipped.
 - An app is listed in Fiji when its `labconstrictor-app.yaml` names `fiji` under `hosts:`. An app installed without that declaration (an older installer) is listed in every host, and the Log says `'<app>' declares no hosts, so it is listed in every host; ...`.
 - Each release has `labconstrictor-fiji-<tag>.jar`, `labconstrictor-fiji-script-<tag>.zip` and `SHA256SUMS` (the checksums of the other two). The zip holds the script and the `lib` folder it needs; the script alone stops with a message saying where it looked for its helpers. Fiji also lists the files of `lib` in its menu, which is harmless. Running a tool from a macro needs the jar.
-- There is no Fiji update site yet.
+- Users get the plugin from the [Fiji update site](#the-fiji-update-site). A jar that you put into `plugins/` yourself is not updated.
 
 ## The dialog
 
