@@ -6,21 +6,31 @@ Run the tools of your LabConstrictor apps from Fiji (ImageJ). One menu entry lis
 
 ## What you need
 
-- [Fiji](https://fiji.sc).
+- [Fiji](https://fiji.sc), the current download. The older "Stable" version for Java 8 does not work: it lacks Appose, a component the plugin needs.
 - At least one LabConstrictor app that works in Fiji. The [App Centre](https://cellmigrationlab.github.io/LabConstrictor-Site/apps/?host=fiji) lists them. Installing the app and installing this plugin are separate steps: the app's installer registers the app on your computer, and that is how the plugin finds it.
 
 You do not need Java, Maven or Python of your own.
 
 ## Install
 
-The current version is `v0.1.0-alpha.11`.
+The plugin installs from the LabConstrictor update site, with Fiji's own Updater. The current version is `v0.1.0-alpha.11`.
 
-1. **Download the plugin.** Get [`labconstrictor-fiji-v0.1.0-alpha.11.jar`](https://github.com/CellMigrationLab/LabConstrictor-Fiji/releases/download/v0.1.0-alpha.11/labconstrictor-fiji-v0.1.0-alpha.11.jar). Newer versions, when there are any, are on the [Releases page](https://github.com/CellMigrationLab/LabConstrictor-Fiji/releases).
-2. **Put it into Fiji's `plugins` folder.** Move the file into the `plugins` folder of your Fiji itself, not into a subfolder: `Fiji.app/plugins/`, or `Fiji/plugins/` in the current Linux and Windows downloads. Remove any older `labconstrictor-fiji-*.jar` from that folder. On macOS, `Fiji.app` opens as an app: right-click it and choose **Show Package Contents** to see the `plugins` folder.
-3. **Restart Fiji.** Close Fiji and start it again.
+1. **Remove an older copy.** If you installed the plugin by hand before, close Fiji and delete every `labconstrictor-fiji` jar from Fiji's `plugins` folder. If you used the script instead, delete the folder `scripts/Plugins/LabConstrictor/`.
+2. **Open the Updater.** In Fiji, choose **Help > Update...** (not **Help > Update ImageJ...**, which replaces a part of Fiji and can make the Updater report a conflict).
+3. **Add the update site.** Click **Manage Update Sites**, then **Add Unlisted Site**. In the new row, enter the name `LabConstrictor` and the URL `https://sites.imagej.net/LabConstrictor/`. Click **Apply and Close**.
+4. **Install.** The Updater now lists the plugin's jar. Click **Apply Changes**.
+5. **Restart Fiji.** Close Fiji and start it again.
 
 > [!NOTE]
-> **Updating.** There is no Fiji update site yet. To update, repeat these steps with the newer file.
+> **Updating.** Choose **Help > Update...** and click **Apply Changes**. Fiji then installs the newest version of the plugin, and any other updates it lists, and removes the old version.
+
+### Install without the update site
+
+Use this when Fiji cannot reach the internet. Fiji does not update a copy that you install this way.
+
+1. **Download the plugin.** Get [`labconstrictor-fiji-v0.1.0-alpha.11.jar`](https://github.com/CellMigrationLab/LabConstrictor-Fiji/releases/download/v0.1.0-alpha.11/labconstrictor-fiji-v0.1.0-alpha.11.jar). Newer versions, when there are any, are on the [Releases page](https://github.com/CellMigrationLab/LabConstrictor-Fiji/releases).
+2. **Put it into Fiji's `plugins` folder.** Move the file into the `plugins` folder of your Fiji itself, not into a subfolder: `Fiji.app/plugins/`, or `Fiji/plugins/` in the current Linux and Windows downloads. Remove any older `labconstrictor-fiji` jar from that folder. On macOS, `Fiji.app` opens as an app: right-click it and choose **Show Package Contents** to see the `plugins` folder.
+3. **Restart Fiji.** To update, repeat these steps with the newer file.
 
 > [!TIP]
 > **Without the jar.** The same release has `labconstrictor-fiji-script-v0.1.0-alpha.11.zip`. Unzip it so that the script `LabConstrictor_Tools.groovy` and its `lib` folder both sit in `scripts/Plugins/LabConstrictor/` of your Fiji (`Fiji.app/` or `Fiji/`). The menu entry is then **Plugins > LabConstrictor > LabConstrictor Tools** (no dots). Install the jar or the script, not both, or the menu lists the entry twice. Running a tool from a macro needs the jar.
@@ -58,7 +68,9 @@ You should get a label image, tables, and the message "Found 16 blob(s)".
 
 ## If something does not work
 
-- **No menu entry.** The jar is not directly in the `plugins` folder of Fiji (`Fiji.app/plugins/` or `Fiji/plugins/`), or Fiji was not restarted.
+- **No menu entry.** Restart Fiji. If the entry is still missing, choose **Help > Update...** and check under **Manage Update Sites** that `LabConstrictor` is ticked. If you installed by hand, the jar must be directly in the `plugins` folder of Fiji (`Fiji.app/plugins/` or `Fiji/plugins/`).
+- **The menu entry is there twice, or Fiji keeps an old version.** An older copy is still installed. Close Fiji, delete every `labconstrictor-fiji` jar from the `plugins` folder and the folder `scripts/Plugins/LabConstrictor/`, start Fiji, then choose **Help > Update...** and install the plugin again.
+- **The Updater reports a conflict about `ij-1.54p.jar`, or a similar `ij` file.** That file is not the one Fiji ships, usually because of **Help > Update ImageJ...**. In the Updater, choose to update that file: this puts Fiji's own version back.
 - **"No LabConstrictor apps are registered".** No LabConstrictor app is installed yet. Install one, then start the tool again.
 - **An app is missing from the list.** The Log window says why: the app may not offer its tools in Fiji, it may have been installed with an old installer (install its newest version), or it may need a newer version of this plugin (the Log names the version to get).
 - **A run fails.** The error dialog shows the tool's error and where the log file is: `~/.labconstrictor/logs/labconstrictor.log`.

@@ -8,7 +8,7 @@ Run the analysis tools of your LabConstrictor apps from inside [Fiji](https://fi
 
 ## Install
 
-Download the jar from the [Releases page](https://github.com/CellMigrationLab/LabConstrictor-Fiji/releases) into `Fiji.app/plugins` and restart Fiji. The full steps, how to use it and what to do when something goes wrong are in the [Fiji guide](https://cellmigrationlab.github.io/LabConstrictor-Site/guides/fiji/).
+The plugin installs from the update site `https://sites.imagej.net/LabConstrictor/` with Fiji's own Updater (**Help > Update...**). The full steps, how to use it and what to do when something goes wrong are in the [Fiji guide](https://cellmigrationlab.github.io/LabConstrictor-Site/guides/fiji/).
 
 Any LabConstrictor app that declares Fiji as a host appears in the menu. The [App Centre](https://cellmigrationlab.github.io/LabConstrictor-Site/apps/?host=fiji) lists them.
 
