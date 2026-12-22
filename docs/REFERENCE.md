@@ -238,4 +238,16 @@ GitHub Actions run `mvn package` (`ci`), the lint (`lint`), and the cases throug
 
 The UI audit (`tests/ui_audit.py`) is separate: it presses every control and runs every tool of an installed app. See [UI_AUDIT.md](UI_AUDIT.md).
 
+## The Fiji update site
+
+The site is <https://sites.imagej.net/LabConstrictor/>. When a release is published, `.github/workflows/update-site.yml` uploads its jar there with Fiji's own Updater, after the release workflow has tested the jar and attached it.
+
+- **Every upload reaches everybody who follows the site.** There is no alpha channel. Only the release that GitHub marks as "Latest" is uploaded, so tick **Set as a pre-release** to keep a release off the site.
+- **The jar is uploaded without the `v` of the tag**, as `labconstrictor-fiji-0.1.0-alpha.11.jar`. With the `v`, the Updater does not see the version, treats each release as another plugin and leaves the old jar in place.
+- **Do not upload by hand from your own Fiji, and do not copy files to the site.** A version that is on the site is never replaced: make a new release.
+- **To upload an existing release, or to test the login**, run the `update-site` workflow by hand with the release's tag. `check` uploads nothing; `upload` uploads.
+- **The login** is in the GitHub environment `fiji-update-site`: the variable `UPDATE_SITE_USER` and the secret `UPDATE_SITE_PASSWORD`. Accounts and password resets are handled in the [update site thread on the Image.sc forum](https://forum.image.sc/t/requests-for-creating-imagej-update-sites/40051/).
+
+`python .github/update-site/test_update_site.py <Fiji folder> <jar>` tests the upload and an update against a throwaway site on your computer, with a copy of that Fiji.
+
 License: MIT.
