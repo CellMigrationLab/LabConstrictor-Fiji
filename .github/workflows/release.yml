@@ -4,6 +4,7 @@ name: release
 #   labconstrictor-fiji.jar: the same jar under a fixed name, so that
 #   https://github.com/CellMigrationLab/LabConstrictor-Fiji/releases/latest/download/labconstrictor-fiji.jar is always the newest release.
 #   SHA256SUMS lists only the versioned files; the fixed-name jar has the same checksum as labconstrictor-fiji-<tag>.jar.
+# After that, update-site.yml puts the jar of the release on the Fiji update site.
 # The jar is built once (Linux, Java 8 bytecode). It is smoked on Linux (blocks the publish) and, best effort, on Windows and macOS arm64
 # (they report in the run summary and never block a release).
 # Dry run: Actions > release > Run workflow, with a tag (e.g. v0.2.0-dry), or a pull request that changes this file or pom.xml. It builds, smokes and uploads the same files as
@@ -274,3 +275,14 @@ jobs:
           gh release view "$TAG" --json body --jq .body > body.md
           if grep -q '^Tested on: ' body.md; then cp body.md notes.md; else cat body.md notes/NOTES_ADDENDUM.md > notes.md; fi  # a re-run does not append twice
           gh release edit "$TAG" --notes-file notes.md
+  update-site:
+    # The jar just attached to the release, for everybody who follows the update site in Fiji. A failure here leaves the release as it is:
+    # run the update-site workflow by hand to try again.
+    if: github.event_name == 'release'
+    needs: publish
+    permissions:
+      contents: read
+    uses: ./.github/workflows/update-site.yml
+    with:
+      tag: ${{ github.event.release.tag_name }}
+    secrets: inherit   # needed for the secret of the environment fiji-update-site to reach the called workflow

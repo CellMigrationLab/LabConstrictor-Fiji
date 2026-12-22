@@ -1,0 +1,116 @@
+name: update-site
+# Puts a released jar on the Fiji update site https://sites.imagej.net/LabConstrictor/ (docs/REFERENCE.md, "The Fiji update site").
+#
+# release.yml calls this workflow after it has attached the files to a release. The jar is the one on the GitHub release, which was smoked in
+# Fiji, checked against SHA256SUMS. It is uploaded as labconstrictor-fiji-<version>.jar, without the "v" of the tag: with the "v", Fiji's
+# Updater would treat every release as another plugin. .github/update-site/update_site.py does the upload and reads the site back.
+#
+# The site has no alpha channel: everybody who follows it gets every upload. A release is uploaded only when it is the repository's "Latest"
+# release, so one that is marked as a pre-release stays off the site.
+#
+# By hand: Actions > update-site > Run workflow, with the tag of a release. "check" tests the user name, the password and the jar and uploads
+# nothing. "upload" uploads. Both are safe to repeat: a version that is already on the site is left alone.
+# A pull request that changes these files runs the test against a throwaway site on the runner, without any password.
+#
+# Environment `fiji-update-site`: variable UPDATE_SITE_USER, secret UPDATE_SITE_PASSWORD.
+on:
+  workflow_call:
+    inputs:
+      tag: { required: true, type: string }
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of an existing release, for example v0.1.0-alpha.11"
+        required: true
+        type: string
+      mode:
+        description: "check: test the login and the jar, upload nothing. upload: put the jar on the site"
+        type: choice
+        options: [check, upload]
+        default: check
+  pull_request:
+    paths: [".github/workflows/update-site.yml", ".github/update-site/**"]
+permissions:
+  contents: read
+env:
+  # the same Fiji, and the same cache, as release.yml
+  FIJI_URL: https://downloads.imagej.net/fiji/latest/fiji-latest-linux64-jdk.zip
+  FIJI_PIN: "2026-10-07"
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Restore Fiji from the cache
+        id: fiji-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: fiji-dist
+          key: fiji-release-${{ env.FIJI_PIN }}
+      - name: Download Fiji
+        if: steps.fiji-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 5 --retry-delay 10 -o fiji.zip "$FIJI_URL"
+          mkdir fiji-dist
+          unzip -q fiji.zip -d fiji-dist
+          rm fiji.zip
+      - name: Upload to a throwaway site and follow it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern labconstrictor-fiji.jar
+          python3 .github/update-site/test_update_site.py "$(dirname "$(find fiji-dist -maxdepth 2 -type d -name jars | head -n 1)")" labconstrictor-fiji.jar
+  site:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: fiji-update-site
+      cancel-in-progress: false   # never stop a run half-way through an upload
+    environment:
+      name: fiji-update-site
+      url: https://sites.imagej.net/LabConstrictor/
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Is this the latest release?
+        id: latest
+        if: github.event_name == 'release'
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$latest" != "$TAG" ]; then
+            echo "::notice::$TAG is not the latest release ($latest is), so it does not go on the update site. To upload it anyway, run this workflow by hand."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Get the jar of the release
+        if: steps.latest.outputs.skip != 'true'
+        run: |
+          gh release download "$TAG" --dir release-files --pattern "labconstrictor-fiji-$TAG.jar" --pattern SHA256SUMS
+          (cd release-files && sha256sum --ignore-missing --strict -c SHA256SUMS)
+      - name: Restore Fiji from the cache
+        id: fiji-cache
+        if: steps.latest.outputs.skip != 'true'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: fiji-dist
+          key: fiji-release-${{ env.FIJI_PIN }}
+      - name: Download Fiji
+        if: steps.latest.outputs.skip != 'true' && steps.fiji-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 5 --retry-delay 10 -o fiji.zip "$FIJI_URL"
+          mkdir fiji-dist
+          unzip -q fiji.zip -d fiji-dist
+          rm fiji.zip
+      - name: Check or upload
+        if: steps.latest.outputs.skip != 'true'
+        env:
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'upload' }}
+          UPDATE_SITE_USER: ${{ vars.UPDATE_SITE_USER }}
+          UPDATE_SITE_PASSWORD: ${{ secrets.UPDATE_SITE_PASSWORD }}
+        run: |
+          fiji=$(dirname "$(find fiji-dist -maxdepth 2 -type d -name jars | head -n 1)")
+          python3 .github/update-site/update_site.py "$MODE" --fiji "$fiji" --jar "release-files/labconstrictor-fiji-$TAG.jar" --version "${TAG#v}"
