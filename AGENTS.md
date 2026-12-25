@@ -14,7 +14,7 @@ The plugins for napari, Fiji and QuPath follow the same rules. They live in LabC
 
 A shared rule, limit, message or unit **changes in Tools first**, then in each plugin; never only here. The tests on GitHub use Tools from `main`, so a change merged there can make them fail here.
 
-The oldest Tools version an app may have is written in `LCCompat.groovy`, `LCRunRecord.groovy`, a comment in `LabConstrictor_Tools.groovy` that the release checks, `.github/workflows/release.yml` (twice), the reference and several tests. Search for the old version, and change them together. `LabConstrictor_Tools.groovy` also holds a fallback copy of the unit catalogue, and `tests/fixtures/quote_vectors.json` is a copy of the file in Tools.
+The oldest Tools version an app may have is written in `LCCompat.groovy`, `LCRunRecord.groovy`, a comment in `LabConstrictor_Tools.groovy` that the release checks, `.github/workflows/release.yml` (twice), the reference and several tests. Search for the old version in all its forms (`0.3.0a1`, `0\.3\.0a1`, `v0.3.0-alpha.1`), and change them together. `LabConstrictor_Tools.groovy` also holds a fallback copy of the unit catalogue, and `tests/fixtures/quote_vectors.json` is a copy of the file in Tools.
 
 ### Documentation
 
