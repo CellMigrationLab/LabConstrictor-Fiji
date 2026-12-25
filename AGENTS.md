@@ -1,5 +1,7 @@
 # Notes for agents and contributors
 
+LabConstrictor-Fiji is the Fiji plugin that runs the tools of installed LabConstrictor apps. How it works, and how to build and test it: [technical reference](docs/REFERENCE.md#build-and-test).
+
 ## Documentation
 
 Each topic of the LabConstrictor ecosystem has exactly one owner page; every other page links to it. The table of owners is "Sources of truth" in the [`AGENTS.md` of LabConstrictor-Site](https://github.com/CellMigrationLab/LabConstrictor-Site/blob/main/AGENTS.md#sources-of-truth).
@@ -8,6 +10,12 @@ Each topic of the LabConstrictor ecosystem has exactly one owner page; every oth
 - Every other page (`README.md`, `docs/REFERENCE.md`, `docs/UI_AUDIT.md`, release notes) links to the guide instead of repeating its steps or the version.
 - The website downloads `docs/user-guide.md` at build time, so its links and pictures must be absolute (`https://...`).
 - Writing rules (sentence case, link text that says where it goes, no "click here", plain words) are in the Site's [`DESIGN.md`](https://github.com/CellMigrationLab/LabConstrictor-Site/blob/main/DESIGN.md).
+
+## Before you say it is done
+
+- `mvn -B package` and `tests/lint_groovy.sh`.
+- `python tests/run_cases.py <case> ...` for the cases your change touches. All of them take about an hour; GitHub runs them on the pull request.
+- Do not loosen a check or a test to make it pass. Say what you ran, and what you could not.
 
 ## Independent review
 
