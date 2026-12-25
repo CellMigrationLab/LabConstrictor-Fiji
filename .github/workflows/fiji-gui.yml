@@ -15,6 +15,9 @@ env:
   # the nightly run, and the version actually used is printed. To move to a newer Fiji, change FIJI_PIN.
   FIJI_URL: https://downloads.imagej.net/fiji/latest/fiji-latest-linux64-jdk.zip
   FIJI_PIN: "2026-10-07"
+permissions:
+  contents: read
+
 jobs:
   # Two parallel jobs, each on its own runner with its own Fiji home, so the loose-script and the jar cases never touch the same
   # Fiji folder (the jar cases unlink plugins/ jars and rmtree scripts/Plugins/LabConstrictor). Measured: the script cases alone
