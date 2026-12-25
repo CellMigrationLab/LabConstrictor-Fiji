@@ -1,21 +1,61 @@
-# Notes for agents and contributors
+# AGENTS.md
 
-LabConstrictor-Fiji is the Fiji plugin that runs the tools of installed LabConstrictor apps. How it works, and how to build and test it: [technical reference](docs/REFERENCE.md#build-and-test).
+LabConstrictor-Fiji is the public Fiji plugin that runs the tools of installed LabConstrictor apps, each in the app's own Python. What it does: [README](README.md). How it works: [technical reference](docs/REFERENCE.md#how-it-works).
+
+## The contract shared with the other plugins
+
+The plugins for napari, Fiji and QuPath follow the same rules. They live in LabConstrictor-Tools, not here:
+
+- [`docs/PROTOCOL.md`](https://github.com/CellMigrationLab/LabConstrictor-Tools/blob/main/docs/PROTOCOL.md): the schema, the worker messages, which apps a plugin lists.
+- [`docs/SPEC_WRONG_SCIENCE.md`](https://github.com/CellMigrationLab/LabConstrictor-Tools/blob/main/docs/SPEC_WRONG_SCIENCE.md): the rules that keep a result scientifically right.
+- [`labconstrictor_tools/conformance.json`](https://github.com/CellMigrationLab/LabConstrictor-Tools/blob/main/labconstrictor_tools/conformance.json): the limits, messages and test cases as data ([explanation](https://github.com/CellMigrationLab/LabConstrictor-Tools/blob/main/docs/CONFORMANCE.md)).
+
+A shared rule, limit, message or unit **changes in Tools first**, then in each plugin; never only here. The tests on GitHub use Tools from `main`, so a change merged there can make them fail here.
+
+The oldest Tools version an app may have is written in `LCCompat.groovy`, `LCRunRecord.groovy`, `.github/workflows/release.yml` and the reference: change them together. `LabConstrictor_Tools.groovy` also holds a fallback copy of the unit catalogue, and `tests/fixtures/quote_vectors.json` is a copy of the file in Tools.
+
+## Rules that protect the science
+
+A run can succeed and still be wrong. What cannot be done exactly is refused, with one sentence that says why.
+
+- **Coordinates.** A tool works in the pixels of the image Fiji wrote for it. Draw its coordinate `x` at `x + 0.5`; never apply the calibration to a ROI. [Details](docs/REFERENCE.md#coordinates) ([rule](https://github.com/CellMigrationLab/LabConstrictor-Tools/blob/main/docs/SPEC_WRONG_SCIENCE.md#1-coordinate-frame))
+- **The right image.** A run is fixed when it starts. If its image is closed or changes size meanwhile, draw nothing and say where the files are. Identify an image by its object, not its title. ([rule](https://github.com/CellMigrationLab/LabConstrictor-Tools/blob/main/docs/SPEC_WRONG_SCIENCE.md#4-run-identity))
+- **Pixel size.** Only a number with a length unit counts. Otherwise it is unknown: never assume 1 µm or use the declared default, and refuse a run that needs it. Keep a value the person typed. [Details](docs/REFERENCE.md#pixel-size) ([rule](https://github.com/CellMigrationLab/LabConstrictor-Tools/blob/main/docs/SPEC_WRONG_SCIENCE.md#2-calibration))
+- **Numbers.** Refuse a value beyond a limit; never clamp or round it. [Details](docs/REFERENCE.md#numbers) ([rule](https://github.com/CellMigrationLab/LabConstrictor-Tools/blob/main/docs/SPEC_WRONG_SCIENCE.md#6-number-limits-for-form-fields))
+- **Images.** Never crop an image, or pick a plane for a 2D tool, silently: refuse it. [Details](docs/REFERENCE.md#checks-before-a-run)
+- **The person's files.** Delete nothing under `<LC_HOME>/results` or `<LC_HOME>/runs`; only `labconstrictor-tools prune` may. [Details](docs/REFERENCE.md#run-records-and-clean-up) ([rule](https://github.com/CellMigrationLab/LabConstrictor-Tools/blob/main/docs/SPEC_WRONG_SCIENCE.md#3-retention-under-lc_home))
+- **Fallbacks.** The allowed ones are [listed](docs/REFERENCE.md#when-the-plugin-falls-back) and written to the log. Add a new one there.
 
 ## Documentation
 
-Each topic of the LabConstrictor ecosystem has exactly one owner page; every other page links to it. The table of owners is "Sources of truth" in the [`AGENTS.md` of LabConstrictor-Site](https://github.com/CellMigrationLab/LabConstrictor-Site/blob/main/AGENTS.md#sources-of-truth).
+Each topic has one owner page, listed under [Sources of truth](https://github.com/CellMigrationLab/LabConstrictor-Site/blob/main/AGENTS.md#sources-of-truth) in LabConstrictor-Site. Link to it; do not copy its steps or versions.
 
-- This repository owns the **Fiji guide**: [`docs/user-guide.md`](docs/user-guide.md), published on the website as the [Fiji guide](https://cellmigrationlab.github.io/LabConstrictor-Site/guides/fiji/). It is the only page with the install steps, the menu path, the troubleshooting list and the current version number. Update the version there when a release is made.
-- Every other page (`README.md`, `docs/REFERENCE.md`, `docs/UI_AUDIT.md`, release notes) links to the guide instead of repeating its steps or the version.
-- The website downloads `docs/user-guide.md` at build time, so its links and pictures must be absolute (`https://...`).
-- Writing rules (sentence case, link text that says where it goes, no "click here", plain words) are in the Site's [`DESIGN.md`](https://github.com/CellMigrationLab/LabConstrictor-Site/blob/main/DESIGN.md).
+- [`docs/user-guide.md`](docs/user-guide.md) is the [Fiji guide](https://cellmigrationlab.github.io/LabConstrictor-Site/guides/fiji/): how to install and use it, and the only place for the current version.
+- [`docs/REFERENCE.md`](docs/REFERENCE.md) is the [technical reference](https://cellmigrationlab.github.io/LabConstrictor-Site/guides/fiji-reference/): behaviour, building, testing, releasing.
+- The website publishes both from `main`; their first heading is the menu title. Follow its [writing rules](https://github.com/CellMigrationLab/LabConstrictor-Site/blob/main/DESIGN.md).
 
 ## Before you say it is done
 
-- `mvn -B package` and `tests/lint_groovy.sh`.
-- `python tests/run_cases.py <case> ...` for the cases your change touches. All of them take about an hour; GitHub runs them on the pull request.
+Quick, without Fiji (Java 21, Maven, Node and Python):
+
+```bash
+mvn -B package
+tests/lint_groovy.sh
+python tests/ui_audit_logic_check.py
+```
+
+Then the cases your change touches, on Linux with `xvfb-run` and a Fiji ([set-up](docs/REFERENCE.md#build-and-test)): `python tests/run_cases.py <case> ...`
+
+- **Give the tests a copy of Fiji that you can throw away.** They replace or delete the LabConstrictor plugin in the Fiji that `LC_FIJI_HOME` names.
+- All cases take more than an hour; GitHub runs them on the pull request.
 - Do not loosen a check or a test to make it pass. Say what you ran, and what you could not.
+
+## Releases
+
+Only a maintainer publishes a release. The workflow takes the version from the tag, so `pom.xml` does not change.
+
+- **A release reaches everyone who follows the Fiji update site**, unless it is marked as a pre-release. A version on the site is never replaced: correct it with a new one. [Rules](docs/REFERENCE.md#the-fiji-update-site)
+- After the release, update the version in `docs/user-guide.md`: the current version, the jar and its link, and the script zip.
 
 ## Independent review
 
